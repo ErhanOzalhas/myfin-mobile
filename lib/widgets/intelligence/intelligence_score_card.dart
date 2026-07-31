@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
+
 class IntelligenceScoreCard extends StatelessWidget {
   final int score;
   final String status;
@@ -27,10 +29,10 @@ class IntelligenceScoreCard extends StatelessWidget {
         : const Color(0xFFFFF7F7);
 
     final String aiMessage = normalizedScore >= 71
-        ? 'AI bugün portföyünü güçlü buluyor.'
+        ? context.l10n.aiStrongMessage
         : normalizedScore >= 41
-        ? 'AI portföyünde iyileştirilebilecek alanlar görüyor.'
-        : 'AI portföyünde dikkat edilmesi gereken riskler görüyor.';
+        ? context.l10n.aiImprovementMessage
+        : context.l10n.aiRiskMessage;
 
     return Container(
       width: double.infinity,
@@ -102,10 +104,10 @@ class IntelligenceScoreCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 10),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Portföy AI Skoru',
-                        style: TextStyle(
+                        context.l10n.portfolioAiScore,
+                        style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w400,
                           color: Color(0xFF172033),
@@ -154,27 +156,27 @@ class IntelligenceScoreCard extends StatelessWidget {
                 const SizedBox(height: 15),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: _HeroMetric(
                         icon: Icons.shield_outlined,
-                        title: 'Risk',
-                        value: 'Düşük',
+                        title: context.l10n.risk,
+                        value: context.l10n.low,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: _HeroMetric(
                         icon: Icons.pie_chart_outline_rounded,
-                        title: 'Çeşitlilik',
-                        value: 'İyi',
+                        title: context.l10n.diversity,
+                        value: context.l10n.good,
                       ),
                     ),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: _HeroMetric(
                         icon: Icons.trending_up_rounded,
-                        title: 'Trend',
-                        value: 'Stabil',
+                        title: context.l10n.trend,
+                        value: context.l10n.stable,
                       ),
                     ),
                   ],

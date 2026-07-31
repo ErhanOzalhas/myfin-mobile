@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
 import '../../services/market/market_service.dart';
 import '../../services/market/market_favorites_service.dart';
 import '../../services/market/models/asset_category.dart';
@@ -16,6 +17,21 @@ import '../../widgets/common/surface_card.dart';
 import '../../widgets/common/thin_divider.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
 import '../transactions/transaction_entry_page.dart';
+
+String _localizedMarketCategory(BuildContext context, String category) {
+  return switch (category) {
+    'Favoriler' => context.l10n.favorites,
+    'BIST' => 'BIST',
+    'ABD' => context.l10n.usa,
+    'Döviz' => context.l10n.foreignCurrency,
+    'Altın' => context.l10n.gold,
+    'Metal' => context.l10n.metal,
+    'Emtia' => context.l10n.commodity,
+    'Kripto' => context.l10n.crypto,
+    'Tümü' => context.l10n.all,
+    _ => category,
+  };
+}
 
 class LiveMarketPage extends StatefulWidget {
   const LiveMarketPage({super.key});
@@ -610,13 +626,13 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
     });
   }
 
-  String _updatedTime() {
+  String _updatedTime(BuildContext context) {
     final date = _lastUpdatedAt;
-    if (date == null) return 'Veriler güncelleniyor';
+    if (date == null) return context.l10n.dataUpdating;
     final hour = date.hour.toString().padLeft(2, '0');
     final minute = date.minute.toString().padLeft(2, '0');
     final second = date.second.toString().padLeft(2, '0');
-    return 'Son güncelleme $hour:$minute:$second';
+    return '${context.l10n.lastUpdate} $hour:$minute:$second';
   }
 
   List<_MarketAssetResult> _visibleResults(List<_MarketAssetResult> results) {
@@ -744,10 +760,10 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
       backgroundColor: const Color(0xFFF7F9FC),
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Canlı Piyasa'),
+        title: Text(context.l10n.liveMarket),
         actions: [
           IconButton(
-            tooltip: 'Piyasayı yenile',
+            tooltip: context.l10n.refreshMarket,
             onPressed: _refresh,
             icon: const Icon(Icons.refresh_rounded, size: 28),
           ),
@@ -777,7 +793,7 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 110),
               children: [
                 _MarketStatusHero(
-                  updatedLabel: _updatedTime(),
+                  updatedLabel: _updatedTime(context),
                   isLoading: isLoading,
                   hasLiveData: successfulCount > 0,
                 ),
@@ -790,12 +806,12 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
                   onChanged: _onSearchChanged,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
-                    hintText: 'Varlık ara...',
+                    hintText: context.l10n.searchAsset,
                     prefixIcon: const Icon(Icons.search_rounded, size: 28),
                     suffixIcon: _searchText.isEmpty
                         ? null
                         : IconButton(
-                            tooltip: 'Aramayı temizle',
+                            tooltip: context.l10n.clearSearch,
                             onPressed: _clearSearch,
                             icon: const Icon(Icons.close_rounded),
                           ),
@@ -844,7 +860,9 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
                                       : const Color(0xFFF59E0B),
                                 )
                               : null,
-                          label: Text(category),
+                          label: Text(
+                            _localizedMarketCategory(context, category),
+                          ),
                           selected: selected,
                           showCheckmark: false,
                           selectedColor: const Color(0xFF0F73C5),
@@ -863,7 +881,9 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
                   const SizedBox(height: 20),
                 ],
                 Text(
-                  searchActive ? 'Arama Sonuçları' : _category,
+                  searchActive
+                      ? context.l10n.searchResults
+                      : _localizedMarketCategory(context, _category),
                   style: const TextStyle(
                     color: Color(0xFF0F172A),
                     fontSize: 22,
@@ -882,9 +902,9 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
                 else if (snapshot.hasError && results.isEmpty)
                   _MarketErrorCard(onRetry: _retry)
                 else if (searchActive && _searchText.trim().length < 2)
-                  const SurfaceCard(
+                  SurfaceCard(
                     child: Text(
-                      'Aramak için en az 2 harf yazın.',
+                      context.l10n.minimumTwoCharacters,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Color(0xFF64748B),
@@ -900,9 +920,9 @@ class _LiveMarketPageState extends State<LiveMarketPage> {
                     ),
                   )
                 else if (visibleResults.isEmpty)
-                  const SurfaceCard(
+                  SurfaceCard(
                     child: Text(
-                      'Bu bölümde gösterilecek varlık bulunamadı.',
+                      context.l10n.noAssetsToDisplay,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: Color(0xFF64748B),
@@ -1019,9 +1039,9 @@ class _MarketStatusHero extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Piyasalar hareket halinde',
-                  style: TextStyle(
+                Text(
+                  context.l10n.marketsMoving,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w400,
                     fontSize: 20,
@@ -1072,22 +1092,22 @@ class _InformationLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: 1),
-          child: Icon(
+          padding: const EdgeInsets.only(top: 1),
+          child: const Icon(
             Icons.auto_awesome_rounded,
             color: Color(0xFFF59E0B),
             size: 18,
           ),
         ),
-        SizedBox(width: 8),
+        const SizedBox(width: 8),
         Expanded(
           child: Text(
-            'Bu ekran bilgilendirme amaçlıdır. Daha fazla yatırım aracı bulmak ve işlem eklemek için İşlem ekranındaki aramayı kullanabilirsiniz.',
-            style: TextStyle(
+            context.l10n.marketInformationNotice,
+            style: const TextStyle(
               color: Color(0xFF94A3B8),
               fontSize: 12,
               fontWeight: FontWeight.w400,
@@ -1095,7 +1115,11 @@ class _InformationLine extends StatelessWidget {
             ),
           ),
         ),
-        Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8), size: 20),
+        const Icon(
+          Icons.chevron_right_rounded,
+          color: Color(0xFF94A3B8),
+          size: 20,
+        ),
       ],
     );
   }
@@ -1130,7 +1154,9 @@ class _LiveMarketRow extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           IconButton(
-            tooltip: favorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
+            tooltip: favorite
+                ? context.l10n.removeFromFavorites
+                : context.l10n.addToFavorites,
             onPressed: onFavorite,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints.tightFor(width: 42, height: 42),
@@ -1183,7 +1209,7 @@ class _LiveMarketRow extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: Text(
-                        definition.category,
+                        _localizedMarketCategory(context, definition.category),
                         style: const TextStyle(
                           color: Color(0xFF0369A1),
                           fontWeight: FontWeight.w400,
@@ -1196,10 +1222,10 @@ class _LiveMarketRow extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   isPriceLoading
-                      ? 'Fiyat alınıyor...'
+                      ? context.l10n.priceLoading
                       : quote == null
-                      ? 'Veri alınamadı'
-                      : 'Güncel',
+                      ? context.l10n.dataUnavailable
+                      : context.l10n.current,
                   style: TextStyle(
                     color: isPriceLoading
                         ? const Color(0xFF0284C7)
@@ -1266,9 +1292,12 @@ class _LiveMarketRow extends StatelessWidget {
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                   icon: const Icon(Icons.add_rounded, size: 17),
-                  label: const Text(
-                    'İşlem Ekle',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400),
+                  label: Text(
+                    context.l10n.newTransaction,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
                 ),
               ],
@@ -1296,9 +1325,9 @@ class _MarketErrorCard extends StatelessWidget {
             size: 34,
           ),
           const SizedBox(height: 10),
-          const Text(
-            'Piyasa verileri alınamadı.',
-            style: TextStyle(fontWeight: FontWeight.w400),
+          Text(
+            context.l10n.marketDataLoadError,
+            style: const TextStyle(fontWeight: FontWeight.w400),
           ),
           const SizedBox(height: 8),
           TextButton.icon(

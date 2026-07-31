@@ -19,6 +19,17 @@ migrate_working_dir/
 .idea/
 .env
 .env.client
+.firebase/
+.openai/
+tmp/
+simulator_check.png
+third_party/objective_c/analysis_options.yaml
+third_party/objective_c/example/
+third_party/objective_c/ffigen*.yaml
+third_party/objective_c/tool/
+third_party/objective_c/test/*
+!third_party/objective_c/test/gc_inject.m
+!third_party/objective_c/test/util.c
 # The .vscode folder contains launch configuration and tasks you configure in
 # VS Code which you may wish to be included in version control, so this line
 # is commented out by default.

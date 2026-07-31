@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/portfolio_item.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/market/market_service.dart';
@@ -32,14 +33,14 @@ String _formatUpdatedAt(DateTime date) {
   return '$hour:$minute:$second';
 }
 
-String _marketStatusLabel(MarketStatus status) {
+String _marketStatusLabel(BuildContext context, MarketStatus status) {
   return switch (status) {
-    MarketStatus.open => 'Piyasa açık',
-    MarketStatus.closed => 'Piyasa kapalı',
-    MarketStatus.preMarket => 'Seans öncesi',
-    MarketStatus.afterHours => 'Seans sonrası',
-    MarketStatus.alwaysOpen => '7/24 açık',
-    MarketStatus.unknown => 'Piyasa durumu bilinmiyor',
+    MarketStatus.open => context.l10n.marketOpen,
+    MarketStatus.closed => context.l10n.marketClosed,
+    MarketStatus.preMarket => context.l10n.preMarket,
+    MarketStatus.afterHours => context.l10n.afterHours,
+    MarketStatus.alwaysOpen => context.l10n.alwaysOpen,
+    MarketStatus.unknown => context.l10n.marketStatusUnknown,
   };
 }
 
@@ -302,7 +303,7 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
                 ),
               const SizedBox(height: 2),
               Text(
-                quote == null ? 'Maliyet bazlı değer' : 'Güncel değer',
+                quote == null ? context.l10n.cost : context.l10n.currentValue,
                 style: const TextStyle(
                   color: Color(0xFF64748B),
                   fontWeight: FontWeight.w400,
@@ -354,18 +355,18 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
                           ),
                         ],
                       )
-                    : const Row(
+                    : Row(
                         children: [
-                          Icon(
+                          const Icon(
                             Icons.info_outline_rounded,
                             color: Color(0xFFD97706),
                             size: 20,
                           ),
-                          SizedBox(width: 9),
+                          const SizedBox(width: 9),
                           Expanded(
                             child: Text(
-                              'Maliyet ve canlı fiyat farklı para birimlerinde.',
-                              style: TextStyle(
+                              context.l10n.currencyMismatch,
+                              style: const TextStyle(
                                 color: Color(0xFF9A3412),
                                 fontWeight: FontWeight.w400,
                                 fontSize: 12.5,
@@ -389,22 +390,26 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
               ),
             );
           },
-          child: const Padding(
-            padding: EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
             child: Row(
               children: [
-                Icon(Icons.history_rounded, size: 18, color: Color(0xFF0284C7)),
-                SizedBox(width: 8),
+                const Icon(
+                  Icons.history_rounded,
+                  size: 18,
+                  color: Color(0xFF0284C7),
+                ),
+                const SizedBox(width: 8),
                 Text(
-                  'İşlem geçmişini görüntüle',
-                  style: TextStyle(
+                  context.l10n.viewTransactionHistory,
+                  style: const TextStyle(
                     color: Color(0xFF0284C7),
                     fontSize: 14,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
-                Spacer(),
-                Icon(
+                const Spacer(),
+                const Icon(
                   Icons.arrow_forward_ios_rounded,
                   size: 15,
                   color: Color(0xFF0284C7),
@@ -418,7 +423,7 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
           children: [
             Expanded(
               child: _MetricCard(
-                label: 'Miktar',
+                label: context.l10n.quantity,
                 value: formatQuantity(item.quantity),
                 icon: Icons.layers_rounded,
               ),
@@ -426,9 +431,9 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
             const SizedBox(width: 10),
             Expanded(
               child: _MetricCard(
-                label: 'Canlı fiyat',
+                label: context.l10n.livePrice,
                 value: quote == null
-                    ? 'Bekleniyor'
+                    ? context.l10n.waiting
                     : formatCurrency(quote.price, quote.currency),
                 icon: Icons.show_chart_rounded,
               ),
@@ -441,39 +446,44 @@ class _AssetDetailPageState extends State<AssetDetailPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Varlık Detayları',
-                style: TextStyle(
+              Text(
+                context.l10n.assetDetails,
+                style: const TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w400,
                   color: Color(0xFF0F172A),
                 ),
               ),
               const SizedBox(height: 4),
-              _AssetDetailRow(label: 'Kategori', value: item.type),
+              _AssetDetailRow(label: context.l10n.category, value: item.type),
               const ThinDivider(),
-              _AssetDetailRow(label: 'Para birimi', value: item.currency),
+              _AssetDetailRow(
+                label: context.l10n.currency,
+                value: item.currency,
+              ),
               const ThinDivider(),
               _AssetFundingSourceRow(symbol: item.symbol),
               const ThinDivider(),
               _AssetDetailRow(
-                label: 'Alış tarihi',
-                value: _formatAssetDate(item.createdAt),
+                label: context.l10n.purchaseDate,
+                value: item.createdAt == null
+                    ? context.l10n.dateUnavailable
+                    : _formatAssetDate(item.createdAt),
                 icon: Icons.calendar_today_outlined,
               ),
               const ThinDivider(),
               _AssetDetailRow(
-                label: 'Birim maliyet',
+                label: context.l10n.unitCost,
                 value: formatCurrency(item.averagePrice, item.currency),
               ),
               const ThinDivider(),
               _AssetDetailRow(
-                label: 'Miktar',
+                label: context.l10n.quantity,
                 value: formatQuantity(item.quantity),
               ),
               const ThinDivider(),
               _AssetDetailRow(
-                label: 'Toplam maliyet',
+                label: context.l10n.totalCost,
                 value: formatCurrency(totalCost, item.currency),
               ),
             ],
@@ -496,8 +506,11 @@ class _AssetFundingSourceRow extends StatelessWidget {
 
   final String symbol;
 
-  String _label(QuerySnapshot<Map<String, dynamic>>? snapshot) {
-    if (snapshot == null) return 'Yükleniyor';
+  String _label(
+    BuildContext context,
+    QuerySnapshot<Map<String, dynamic>>? snapshot,
+  ) {
+    if (snapshot == null) return context.l10n.loading;
 
     final purchases = snapshot.docs
         .where((document) {
@@ -508,7 +521,7 @@ class _AssetFundingSourceRow extends StatelessWidget {
         })
         .toList(growable: false);
 
-    if (purchases.isEmpty) return 'Belirtilmemiş';
+    if (purchases.isEmpty) return context.l10n.unspecified;
 
     final modes = purchases
         .map((document) => document.data()['cashFlowMode']?.toString())
@@ -519,12 +532,18 @@ class _AssetFundingSourceRow extends StatelessWidget {
       (mode) => mode != 'cash' && mode != 'external',
     );
 
-    if (hasCash && hasExternal) return 'Karma';
-    if (hasCash) return hasUnknown ? 'TL Nakit / Belirsiz' : 'TL Nakit';
-    if (hasExternal) {
-      return hasUnknown ? 'Dış Kaynak / Belirsiz' : 'Dış Kaynak';
+    if (hasCash && hasExternal) return context.l10n.mixed;
+    if (hasCash) {
+      return hasUnknown
+          ? '${context.l10n.tryCashSource} / ${context.l10n.unspecified}'
+          : context.l10n.tryCashSource;
     }
-    return 'Belirtilmemiş';
+    if (hasExternal) {
+      return hasUnknown
+          ? '${context.l10n.externalSource} / ${context.l10n.unspecified}'
+          : context.l10n.externalSource;
+    }
+    return context.l10n.unspecified;
   }
 
   @override
@@ -532,8 +551,10 @@ class _AssetFundingSourceRow extends StatelessWidget {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: PortfolioRepository.instance.watchTransactions(),
       builder: (context, snapshot) => _AssetDetailRow(
-        label: 'Ödeme kaynağı',
-        value: snapshot.hasError ? 'Alınamadı' : _label(snapshot.data),
+        label: context.l10n.paymentSource,
+        value: snapshot.hasError
+            ? context.l10n.noData
+            : _label(context, snapshot.data),
       ),
     );
   }
@@ -562,18 +583,18 @@ class _LiveMarketStatusCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: const Color(0xFFBAE6FD)),
         ),
-        child: const Row(
+        child: Row(
           children: [
-            SizedBox(
+            const SizedBox(
               width: 18,
               height: 18,
               child: CircularProgressIndicator(strokeWidth: 2.2),
             ),
-            SizedBox(width: 12),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
-                'Canlı piyasa verisi alınıyor...',
-                style: TextStyle(
+                context.l10n.liveMarketDataLoading,
+                style: const TextStyle(
                   color: Color(0xFF334155),
                   fontWeight: FontWeight.w400,
                 ),
@@ -596,17 +617,17 @@ class _LiveMarketStatusCard extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off_rounded, color: Color(0xFFD97706)),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Text(
-                'Bu varlık için canlı fiyat henüz alınamadı.',
-                style: TextStyle(
+                context.l10n.livePriceUnavailable,
+                style: const TextStyle(
                   color: Color(0xFF9A3412),
                   fontWeight: FontWeight.w400,
                   fontSize: 12.5,
                 ),
               ),
             ),
-            TextButton(onPressed: onRetry, child: const Text('Tekrar dene')),
+            TextButton(onPressed: onRetry, child: Text(context.l10n.retry)),
           ],
         ),
       );
@@ -645,7 +666,7 @@ class _LiveMarketStatusCard extends StatelessWidget {
               children: [
                 if (hasKnownStatus) ...[
                   Text(
-                    _marketStatusLabel(quote!.marketStatus),
+                    _marketStatusLabel(context, quote!.marketStatus),
                     style: const TextStyle(
                       color: Color(0xFF0F172A),
                       fontWeight: FontWeight.w400,
@@ -655,7 +676,7 @@ class _LiveMarketStatusCard extends StatelessWidget {
                   const SizedBox(height: 3),
                 ],
                 Text(
-                  'Son güncelleme: '
+                  '${context.l10n.lastUpdate}: '
                   '${_formatUpdatedAt(quote!.updatedAt)} • '
                   '${quote!.exchange}',
                   style: const TextStyle(
@@ -668,7 +689,7 @@ class _LiveMarketStatusCard extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Yenile',
+            tooltip: context.l10n.refresh,
             onPressed: onRetry,
             icon: const Icon(Icons.refresh_rounded, color: Color(0xFF0284C7)),
           ),

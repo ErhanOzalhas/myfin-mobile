@@ -19,9 +19,6 @@ class PortfolioRebuildService {
     });
 
     final existingItems = await repository.watchPortfolio().first;
-    for (final item in existingItems) {
-      await repository.deletePortfolioItem(item.id);
-    }
 
     final positions = <String, _PositionAccumulator>{};
 
@@ -61,21 +58,27 @@ class PortfolioRebuildService {
       }
     }
 
-    for (final position in positions.values) {
-      if (position.quantity <= 0) continue;
+    final rebuiltItems = positions.values
+        .where((position) => position.quantity > 0)
+        .map(
+          (position) => PortfolioItem(
+            id: '',
+            name: position.name,
+            symbol: position.symbol,
+            type: position.assetType,
+            quantity: position.quantity,
+            averagePrice: position.averagePrice,
+            currency: position.currency,
+          ),
+        )
+        .toList(growable: false);
 
-      await repository.addPortfolioItem(
-        PortfolioItem(
-          id: '',
-          name: position.name,
-          symbol: position.symbol,
-          type: position.assetType,
-          quantity: position.quantity,
-          averagePrice: position.averagePrice,
-          currency: position.currency,
-        ),
-      );
-    }
+    // Tek bir atomik yazma kullanılır. Böylece dinleyiciler silme ve yeniden
+    // ekleme arasında geçici olarak boş/eksik portföy görmez.
+    await repository.replacePortfolioItems(
+      existingItems.map((item) => item.id),
+      rebuiltItems,
+    );
   }
 
   (double, double)? _originalBuyBeforeTypeChange(Map<String, dynamic> data) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/cash_movement.dart';
 import '../../repositories/cash_repository.dart';
 import '../../utils/myfin_formatters.dart';
@@ -16,7 +17,7 @@ class CashManagementPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('TL Nakit'),
+        title: Text(context.l10n.cashTitle),
         bottom: const ActiveProfileBar(),
       ),
       body: StreamBuilder<CashBalanceSnapshot>(
@@ -36,7 +37,7 @@ class CashManagementPage extends StatelessWidget {
                       onPressed: () =>
                           _openMovementSheet(context, CashMovementType.deposit),
                       icon: const Icon(Icons.add_rounded),
-                      label: const Text('Para Ekle'),
+                      label: Text(context.l10n.addMoney),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -49,15 +50,18 @@ class CashManagementPage extends StatelessWidget {
                               CashMovementType.withdrawal,
                             ),
                       icon: const Icon(Icons.remove_rounded),
-                      label: const Text('Para Çek'),
+                      label: Text(context.l10n.withdrawMoney),
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
-              const Text(
-                'Nakit Hareketleri',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+              Text(
+                context.l10n.cashMovements,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const SizedBox(height: 10),
               if (data.movements.isEmpty)
@@ -108,19 +112,17 @@ class CashManagementPage extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Nakit hareketini sil'),
-        content: Text(
-          '${formatCurrency(movement.amount.abs(), 'TRY')} tutarındaki hareket silinecek. Devam edilsin mi?',
-        ),
+        title: Text(dialogContext.l10n.deleteCashMovement),
+        content: Text(dialogContext.l10n.deleteCashMovementQuestion),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Vazgeç'),
+            child: Text(dialogContext.l10n.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Sil'),
+            child: Text(dialogContext.l10n.delete),
           ),
         ],
       ),
@@ -182,7 +184,7 @@ class _CashMovementSheetState extends State<_CashMovementSheet> {
     if (amount <= 0) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Geçerli bir tutar girin.')));
+      ).showSnackBar(SnackBar(content: Text(context.l10n.enterValidAmount)));
       return;
     }
 
@@ -231,10 +233,10 @@ class _CashMovementSheetState extends State<_CashMovementSheet> {
         children: [
           Text(
             _isEdit
-                ? 'Nakit Hareketini Düzenle'
+                ? context.l10n.editCashMovement
                 : _isDeposit
-                ? 'TL Nakit Ekle'
-                : 'TL Nakit Çek',
+                ? context.l10n.addTryCash
+                : context.l10n.withdrawTryCash,
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
           ),
           const SizedBox(height: 16),
@@ -243,19 +245,19 @@ class _CashMovementSheetState extends State<_CashMovementSheet> {
             autofocus: true,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: const [TurkishCurrencyInputFormatter()],
-            decoration: const InputDecoration(
-              labelText: 'Tutar',
+            decoration: InputDecoration(
+              labelText: context.l10n.amount,
               prefixText: '₺ ',
-              border: OutlineInputBorder(),
+              border: const OutlineInputBorder(),
             ),
             textInputAction: TextInputAction.next,
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _noteController,
-            decoration: const InputDecoration(
-              labelText: 'Not (isteğe bağlı)',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              labelText: context.l10n.optionalNote,
+              border: const OutlineInputBorder(),
             ),
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _save(),
@@ -276,10 +278,10 @@ class _CashMovementSheetState extends State<_CashMovementSheet> {
                     )
                   : Text(
                       _isEdit
-                          ? 'Değişiklikleri Kaydet'
+                          ? context.l10n.saveChanges
                           : _isDeposit
-                          ? 'Bakiyeye Ekle'
-                          : 'Bakiyeden Çek',
+                          ? context.l10n.addToBalance
+                          : context.l10n.withdrawFromBalance,
                     ),
             ),
           ),
@@ -308,7 +310,7 @@ class _BalanceCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Kullanılabilir TL Nakit',
+            context.l10n.availableCash,
             style: TextStyle(color: Colors.white.withValues(alpha: .72)),
           ),
           const SizedBox(height: 8),
@@ -322,7 +324,7 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Yatırım performansından ayrı, toplam finansal varlığa dahildir.',
+            context.l10n.cashDescription,
             style: TextStyle(
               color: Colors.white.withValues(alpha: .68),
               fontSize: 12,
@@ -345,11 +347,11 @@ class _MovementTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final positive = movement.amount >= 0;
     final title = switch (movement.type) {
-      CashMovementType.deposit => 'Para Ekleme',
-      CashMovementType.withdrawal => 'Para Çekme',
-      CashMovementType.buy => 'Varlık Alımı',
-      CashMovementType.sell => 'Varlık Satışı',
-      CashMovementType.adjustment => 'Bakiye Düzeltme',
+      CashMovementType.deposit => context.l10n.deposit,
+      CashMovementType.withdrawal => context.l10n.withdrawal,
+      CashMovementType.buy => context.l10n.assetPurchase,
+      CashMovementType.sell => context.l10n.assetSale,
+      CashMovementType.adjustment => context.l10n.balanceAdjustment,
     };
     final isAssetMovement =
         movement.type == CashMovementType.buy ||
@@ -406,21 +408,21 @@ class _MovementTile extends StatelessWidget {
             ),
             if (onEdit != null || onDelete != null)
               PopupMenuButton<String>(
-                tooltip: 'Hareket işlemleri',
+                tooltip: context.l10n.movementActions,
                 constraints: const BoxConstraints(minWidth: 108, maxWidth: 124),
                 menuPadding: const EdgeInsets.symmetric(vertical: 2),
                 onSelected: (value) {
                   if (value == 'edit') onEdit?.call();
                   if (value == 'delete') onDelete?.call();
                 },
-                itemBuilder: (_) => const [
+                itemBuilder: (_) => [
                   PopupMenuItem(
                     value: 'edit',
                     height: 35,
                     padding: EdgeInsets.symmetric(horizontal: 14),
                     child: Text(
-                      'Düzenle',
-                      style: TextStyle(
+                      context.l10n.edit,
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -431,8 +433,8 @@ class _MovementTile extends StatelessWidget {
                     height: 35,
                     padding: EdgeInsets.symmetric(horizontal: 14),
                     child: Text(
-                      'Sil',
-                      style: TextStyle(
+                      context.l10n.delete,
+                      style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
                       ),
@@ -461,9 +463,9 @@ class _EmptyMovements extends StatelessWidget {
         color: const Color(0xFFF8FAFC),
         borderRadius: BorderRadius.circular(16),
       ),
-      child: const Text(
-        'Henüz nakit hareketi yok. İlk TL bakiyenizi “Para Ekle” ile oluşturabilirsiniz.',
-        style: TextStyle(color: Color(0xFF64748B), height: 1.4),
+      child: Text(
+        context.l10n.noCashMovements,
+        style: const TextStyle(color: Color(0xFF64748B), height: 1.4),
       ),
     );
   }

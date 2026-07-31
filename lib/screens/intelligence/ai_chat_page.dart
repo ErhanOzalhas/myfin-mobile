@@ -12,9 +12,11 @@ import 'package:flutter/services.dart';
 import 'package:myfin_mobile/services/ai/ai_chat_service.dart';
 import 'package:myfin_mobile/services/ai/openai_provider.dart';
 import 'package:myfin_mobile/services/ai/portfolio_analysis.dart';
+import '../../l10n/l10n.dart';
 import 'package:myfin_mobile/models/portfolio_item.dart';
 import 'package:myfin_mobile/services/portfolio_valuation_service.dart';
 import '../../services/portfolio_profile_service.dart';
+import '../../services/app_locale_service.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
 
 /// MyFin AI Chat Page
@@ -71,31 +73,87 @@ class _AiChatPageState extends State<AiChatPage> {
 
   bool _isSending = false;
 
-  static const List<_SuggestedPrompt> _suggestedPrompts = <_SuggestedPrompt>[
+  List<_SuggestedPrompt> _suggestedPrompts(BuildContext context) => [
     _SuggestedPrompt(
       icon: Icons.donut_large_rounded,
-      title: 'Dağılım grafiği',
-      prompt: 'Portföyümü kategori dağılım grafiğiyle gösterir misin?',
+      title: context.l10n.distributionChart,
+      prompt: _localized(
+        context,
+        tr: 'Portföyümü kategori dağılım grafiğiyle gösterir misin?',
+        en: 'Can you show my portfolio as a category allocation chart?',
+        de: 'Kannst du mein Portfolio als Kategorieverteilung darstellen?',
+        fr: 'Peux-tu afficher mon portefeuille par catégories ?',
+        es: '¿Puedes mostrar mi portafolio como un gráfico de distribución por categorías?',
+      ),
     ),
     _SuggestedPrompt(
       icon: Icons.bar_chart_rounded,
-      title: 'Kâr/zarar grafiği',
-      prompt: 'Kalemlerin kâr zararını sütun grafikle karşılaştırır mısın?',
+      title: context.l10n.profitLossChart,
+      prompt: _localized(
+        context,
+        tr: 'Kalemlerin kâr zararını sütun grafikle karşılaştırır mısın?',
+        en: 'Can you compare asset profit and loss in a bar chart?',
+        de: 'Kannst du Gewinn und Verlust der Anlagen als Balkendiagramm vergleichen?',
+        fr: 'Peux-tu comparer les gains et pertes des actifs en histogramme ?',
+        es: '¿Puedes comparar las ganancias y pérdidas de los activos en un gráfico de barras?',
+      ),
     ),
     _SuggestedPrompt(
       icon: Icons.compare_arrows_rounded,
-      title: 'Maliyet / güncel',
-      prompt: 'Maliyet ve güncel değerleri ürün bazında karşılaştırır mısın?',
+      title: _localized(
+        context,
+        tr: 'Maliyet / güncel',
+        en: 'Cost / current',
+        de: 'Kosten / aktuell',
+        fr: 'Coût / actuel',
+        es: 'Coste / actual',
+      ),
+      prompt: _localized(
+        context,
+        tr: 'Maliyet ve güncel değerleri ürün bazında karşılaştırır mısın?',
+        en: 'Can you compare cost and current value by asset?',
+        de: 'Kannst du Kosten und aktuellen Wert je Anlage vergleichen?',
+        fr: 'Peux-tu comparer le coût et la valeur actuelle par actif ?',
+        es: '¿Puedes comparar el coste y el valor actual por activo?',
+      ),
     ),
     _SuggestedPrompt(
       icon: Icons.category_rounded,
-      title: 'Kategori sonucu',
-      prompt: 'Kategori bazında kâr zarar grafiğini gösterir misin?',
+      title: _localized(
+        context,
+        tr: 'Kategori sonucu',
+        en: 'Category result',
+        de: 'Kategorieergebnis',
+        fr: 'Résultat par catégorie',
+        es: 'Resultado por categoría',
+      ),
+      prompt: _localized(
+        context,
+        tr: 'Kategori bazında kâr zarar grafiğini gösterir misin?',
+        en: 'Can you show profit and loss by category?',
+        de: 'Kannst du Gewinn und Verlust nach Kategorie zeigen?',
+        fr: 'Peux-tu afficher les gains et pertes par catégorie ?',
+        es: '¿Puedes mostrar las ganancias y pérdidas por categoría?',
+      ),
     ),
     _SuggestedPrompt(
       icon: Icons.balance_rounded,
-      title: 'Kazanan / kaybeden',
-      prompt: 'Kazandıran ve kaybettiren kalemlerin grafiğini gösterir misin?',
+      title: _localized(
+        context,
+        tr: 'Kazanan / kaybeden',
+        en: 'Winners / losers',
+        de: 'Gewinner / Verlierer',
+        fr: 'Gagnants / perdants',
+        es: 'Ganadores / perdedores',
+      ),
+      prompt: _localized(
+        context,
+        tr: 'Kazandıran ve kaybettiren kalemlerin grafiğini gösterir misin?',
+        en: 'Can you chart my winning and losing assets?',
+        de: 'Kannst du meine Gewinner und Verlierer darstellen?',
+        fr: 'Peux-tu représenter mes actifs gagnants et perdants ?',
+        es: '¿Puedes representar gráficamente mis activos ganadores y perdedores?',
+      ),
     ),
   ];
 
@@ -118,14 +176,18 @@ class _AiChatPageState extends State<AiChatPage> {
 
     final user = FirebaseAuth.instance.currentUser;
     final profileId = PortfolioProfileService.instance.activeProfileId.value;
-    final sessionKey = '${user?.uid ?? 'signed-out'}::$profileId';
+    final languageCode = _selectedLanguageCode();
+    final sessionKey =
+        '${user?.uid ?? 'signed-out'}::$profileId::$languageCode';
     final displayName = _displayNameFor(user);
     final session = _sessions.putIfAbsent(
       sessionKey,
       () => _ChatSession(
         chatService: AIChatService(provider: OpenAIProvider()),
         messages: <_ChatMessage>[
-          _ChatMessage.assistant(text: _welcomeMessage(displayName)),
+          _ChatMessage.assistant(
+            text: _welcomeMessage(displayName, languageCode),
+          ),
         ],
       ),
     );
@@ -137,15 +199,51 @@ class _AiChatPageState extends State<AiChatPage> {
     final profileName = user?.displayName?.trim() ?? '';
     if (profileName.isNotEmpty) return profileName;
     final emailName = user?.email?.split('@').first.trim() ?? '';
-    return emailName.isNotEmpty ? emailName : 'MyFin kullanıcısı';
+    return emailName.isNotEmpty ? emailName : 'MyFin';
   }
 
-  static String _welcomeMessage(String displayName) {
-    return 'Merhaba $displayName 👋\n\n'
-        'Ben MyFin AI. Portföyünü, risklerini, piyasa notlarını ve finansal kararlarını '
-        'daha net görmen için buradayım. Bana portföyün, nakit durumun, hedeflerin veya '
-        'merak ettiğin hisseler hakkında soru sorabilirsin.';
+  static String _selectedLanguageCode() {
+    final selected = AppLocaleService.instance.selectedCode;
+    final resolved = selected == 'system'
+        ? ui.PlatformDispatcher.instance.locale.languageCode
+        : selected;
+    return AppLocaleService.supportedLanguageCodes.contains(resolved)
+        ? resolved
+        : 'en';
   }
+
+  static String _welcomeMessage(String displayName, String language) {
+    return switch (language) {
+      'en' =>
+        'Hello $displayName 👋\n\nI’m MyFin AI. I’m here to help you see your portfolio, risks, market notes and financial decisions more clearly. Ask me about your portfolio, cash, goals or stocks you are curious about.',
+      'de' =>
+        'Hallo $displayName 👋\n\nIch bin MyFin AI. Ich helfe dir, Portfolio, Risiken, Marktnotizen und Finanzentscheidungen klarer zu sehen. Frage mich nach deinem Portfolio, Bargeld, deinen Zielen oder interessanten Aktien.',
+      'fr' =>
+        'Bonjour $displayName 👋\n\nJe suis MyFin AI. Je vous aide à mieux comprendre votre portefeuille, vos risques, le marché et vos décisions financières. Interrogez-moi sur votre portefeuille, vos liquidités, vos objectifs ou les actions qui vous intéressent.',
+      'es' =>
+        '¡Hola, $displayName! 👋\n\nSoy MyFin AI. Estoy aquí para ayudarte a comprender mejor tu portafolio, tus riesgos, las notas del mercado y tus decisiones financieras. Puedes preguntarme sobre tu portafolio, tu efectivo, tus objetivos o las acciones que te interesan.',
+      'tr' =>
+        'Merhaba $displayName 👋\n\nBen MyFin AI. Portföyünü, risklerini, piyasa notlarını ve finansal kararlarını daha net görmen için buradayım. Bana portföyün, nakit durumun, hedeflerin veya merak ettiğin hisseler hakkında soru sorabilirsin.',
+      _ =>
+        'Hello $displayName 👋\n\nI’m MyFin AI. I’m here to help you see your portfolio, risks, market notes and financial decisions more clearly. Ask me about your portfolio, cash, goals or stocks you are curious about.',
+    };
+  }
+
+  static String _localized(
+    BuildContext context, {
+    required String tr,
+    required String en,
+    required String de,
+    required String fr,
+    required String es,
+  }) => switch (Localizations.localeOf(context).languageCode) {
+    'en' => en,
+    'de' => de,
+    'fr' => fr,
+    'es' => es,
+    'tr' => tr,
+    _ => en,
+  };
 
   @override
   void dispose() {
@@ -271,8 +369,14 @@ class _AiChatPageState extends State<AiChatPage> {
       setState(() {
         assistantMessage.isStreaming = false;
         if (assistantMessage.text.trim().isEmpty) {
-          assistantMessage.text =
-              'Şu anda net bir yanıt üretemedim. Sorunu biraz daha açık yazar mısın?';
+          assistantMessage.text = _localized(
+            context,
+            tr: 'Şu anda net bir yanıt üretemedim. Sorunu biraz daha açık yazar mısın?',
+            en: 'I could not produce a clear answer. Could you rephrase your question?',
+            de: 'Ich konnte keine klare Antwort erstellen. Kannst du deine Frage anders formulieren?',
+            fr: 'Je n’ai pas pu produire une réponse claire. Pouvez-vous reformuler votre question ?',
+            es: 'No pude generar una respuesta clara. ¿Puedes reformular tu pregunta?',
+          );
         }
       });
     } catch (_) {
@@ -282,8 +386,14 @@ class _AiChatPageState extends State<AiChatPage> {
       setState(() {
         assistantMessage
           ..isStreaming = false
-          ..text =
-              'Şu anda yanıt üretirken bir sorun oluştu. Lütfen biraz sonra tekrar dene.';
+          ..text = _localized(
+            context,
+            tr: 'Şu anda yanıt üretirken bir sorun oluştu. Lütfen biraz sonra tekrar dene.',
+            en: 'There was a problem generating the answer. Please try again shortly.',
+            de: 'Beim Erstellen der Antwort ist ein Problem aufgetreten. Bitte versuche es gleich erneut.',
+            fr: 'Un problème est survenu lors de la génération de la réponse. Veuillez réessayer dans un instant.',
+            es: 'Se produjo un problema al generar la respuesta. Inténtalo de nuevo en unos instantes.',
+          );
       });
     } finally {
       flushTimer.cancel();
@@ -432,8 +542,17 @@ class _AiChatPageState extends State<AiChatPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        const SnackBar(
-          content: Text('Mesaj kopyalandı'),
+        SnackBar(
+          content: Text(
+            _localized(
+              context,
+              tr: 'Mesaj kopyalandı',
+              en: 'Message copied',
+              de: 'Nachricht kopiert',
+              fr: 'Message copié',
+              es: 'Mensaje copiado',
+            ),
+          ),
           behavior: SnackBarBehavior.floating,
           duration: Duration(seconds: 2),
         ),
@@ -476,7 +595,7 @@ class _AiChatPageState extends State<AiChatPage> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                     sliver: SliverToBoxAdapter(
                       child: _PromptChips(
-                        prompts: _suggestedPrompts,
+                        prompts: _suggestedPrompts(context),
                         enabled: !_isSending,
                         onSelected: _sendMessage,
                       ),
@@ -486,7 +605,7 @@ class _AiChatPageState extends State<AiChatPage> {
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                     sliver: SliverList.separated(
                       itemCount: _messages.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 12),
+                      separatorBuilder: (_, _) => const SizedBox(height: 12),
                       itemBuilder: (BuildContext context, int index) {
                         final _ChatMessage message = _messages[index];
                         return _MessageBubble(
@@ -585,9 +704,9 @@ class _HeroPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Akıllı finans sohbeti',
-            style: TextStyle(
+          Text(
+            context.l10n.smartFinanceChat,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 22,
               fontWeight: FontWeight.w400,
@@ -596,7 +715,7 @@ class _HeroPanel extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Portföyünü yorumlat, riskleri gör, piyasa gelişmelerini sadeleştir ve kararlarını daha bilinçli al.',
+            context.l10n.smartFinanceChatDescription,
             style: TextStyle(
               color: Colors.white.withValues(alpha: 0.78),
               fontSize: 14,
@@ -607,10 +726,17 @@ class _HeroPanel extends StatelessWidget {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () => onPromptSelected(
-              'Portföyümdeki şirket, metal ve dövizlerle ilgili güncel haberleri kaynaklarıyla derler misin?',
+              _AiChatPageState._localized(
+                context,
+                tr: 'Portföyümdeki şirket, metal ve dövizlerle ilgili güncel haberleri kaynaklarıyla derler misin?',
+                en: 'Can you compile current news with sources about the companies, metals and currencies in my portfolio?',
+                de: 'Kannst du aktuelle Nachrichten mit Quellen zu Unternehmen, Metallen und Währungen in meinem Portfolio zusammenstellen?',
+                fr: 'Peux-tu compiler les actualités récentes, avec leurs sources, sur les entreprises, métaux et devises de mon portefeuille ?',
+                es: '¿Puedes recopilar noticias actuales con sus fuentes sobre las empresas, metales y divisas de mi portafolio?',
+              ),
             ),
             icon: const Icon(Icons.newspaper_rounded, size: 18),
-            label: const Text('Portföy haberlerini tara'),
+            label: Text(context.l10n.scanPortfolioNews),
             style: FilledButton.styleFrom(
               backgroundColor: Colors.white,
               foregroundColor: const Color(0xFF0F172A),
@@ -644,7 +770,7 @@ class _PromptChips extends StatelessWidget {
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: prompts.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
         itemBuilder: (BuildContext context, int index) {
           final _SuggestedPrompt item = prompts[index];
           return InkWell(
@@ -674,9 +800,9 @@ class _PromptChips extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 3),
-                  const Text(
-                    'Sormak için dokun',
-                    style: TextStyle(
+                  Text(
+                    context.l10n.tapToAsk,
+                    style: const TextStyle(
                       color: Color(0xFF94A3B8),
                       fontSize: 11,
                       fontWeight: FontWeight.w400,
@@ -856,7 +982,7 @@ class _Composer extends StatelessWidget {
               maxLines: 5,
               textInputAction: TextInputAction.newline,
               decoration: InputDecoration(
-                hintText: 'MyFin AI’ya sor...',
+                hintText: context.l10n.askMyFinAiHint,
                 hintStyle: const TextStyle(
                   color: Color(0xFF94A3B8),
                   fontWeight: FontWeight.w400,

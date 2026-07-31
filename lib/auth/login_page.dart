@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../screens/main_shell.dart';
+import '../services/demo_session_service.dart';
 import '../utils/no_animation_route.dart';
 import 'auth_widgets.dart';
 import 'forgot_password_page.dart';
@@ -27,9 +29,7 @@ class _LoginPageState extends State<LoginPage> {
     final email = emailController.text.trim();
     final password = passwordController.text;
     if (email.isEmpty || password.isEmpty) {
-      setState(
-        () => errorMessage = 'Lütfen e-posta ve şifre alanlarını doldurun.',
-      );
+      setState(() => errorMessage = context.l10n.fillEmailAndPassword);
       return;
     }
     setState(() {
@@ -53,8 +53,7 @@ class _LoginPageState extends State<LoginPage> {
         await FirebaseAuth.instance.signOut();
         if (!mounted) return;
         setState(() {
-          errorMessage =
-              'E-posta adresin henüz doğrulanmamış. Doğrulama bağlantısını yeniden gönderdik; gelen kutunu ve spam klasörünü kontrol et.';
+          errorMessage = context.l10n.emailNotVerified;
           showVerificationHelp = true;
         });
         return;
@@ -69,9 +68,27 @@ class _LoginPageState extends State<LoginPage> {
       setState(() => errorMessage = _authErrorMessage(error));
     } catch (_) {
       if (!mounted) return;
-      setState(
-        () => errorMessage = 'Giriş yapılırken beklenmeyen bir hata oluştu.',
+      setState(() => errorMessage = context.l10n.unexpectedLoginError);
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  Future<void> startDemo() async {
+    setState(() {
+      isLoading = true;
+      errorMessage = null;
+    });
+    try {
+      await DemoSessionService.instance.start();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        noAnimationRoute(builder: (_) => const MainShell()),
+        (route) => false,
       );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => errorMessage = context.l10n.demoStartFailed);
     } finally {
       if (mounted) setState(() => isLoading = false);
     }
@@ -80,19 +97,19 @@ class _LoginPageState extends State<LoginPage> {
   String _authErrorMessage(FirebaseAuthException error) {
     switch (error.code) {
       case 'invalid-email':
-        return 'E-posta adresi geçerli değil.';
+        return context.l10n.invalidEmail;
       case 'user-disabled':
-        return 'Bu kullanıcı hesabı devre dışı bırakılmış.';
+        return context.l10n.userDisabled;
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return 'E-posta veya şifre hatalı. Şifreni unuttuysan aşağıdaki bağlantıyı kullanabilirsin.';
+        return context.l10n.wrongCredentials;
       case 'too-many-requests':
-        return 'Çok fazla deneme yapıldı. Biraz bekleyip tekrar dene.';
+        return context.l10n.tooManyAttempts;
       case 'network-request-failed':
-        return 'İnternet bağlantısı kurulamadı.';
+        return context.l10n.networkError;
       default:
-        return 'Giriş başarısız: ${error.message ?? error.code}';
+        return context.l10n.loginFailed(error.message ?? error.code);
     }
   }
 
@@ -107,16 +124,16 @@ class _LoginPageState extends State<LoginPage> {
   Widget build(BuildContext context) {
     return AuthScaffold(
       title: 'MyFin',
-      subtitle: 'Hesabına giriş yap',
+      subtitle: context.l10n.loginSubtitle,
       children: [
         TextField(
           controller: emailController,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'E-posta',
-            prefixIcon: Icon(Icons.email_outlined),
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: context.l10n.email,
+            prefixIcon: const Icon(Icons.email_outlined),
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 12),
@@ -125,7 +142,7 @@ class _LoginPageState extends State<LoginPage> {
           obscureText: obscurePassword,
           onSubmitted: (_) => isLoading ? null : login(),
           decoration: InputDecoration(
-            labelText: 'Şifre',
+            labelText: context.l10n.password,
             prefixIcon: const Icon(Icons.lock_outline_rounded),
             suffixIcon: IconButton(
               onPressed: () =>
@@ -151,14 +168,14 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-            child: const Text('Şifremi unuttum'),
+            child: Text(context.l10n.forgotPassword),
           ),
         ),
         if (errorMessage != null) AuthErrorBox(message: errorMessage!),
         if (showVerificationHelp) ...[
           const SizedBox(height: 6),
-          const Text(
-            'Bağlantı birkaç dakika gecikebilir. Doğruladıktan sonra yeniden giriş yapabilirsin.',
+          Text(
+            context.l10n.verificationMayBeDelayed,
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFFBDEFFF), fontSize: 12),
           ),
@@ -175,7 +192,7 @@ class _LoginPageState extends State<LoginPage> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text('Giriş Yap'),
+                : Text(context.l10n.login),
           ),
         ),
         const SizedBox(height: 10),
@@ -185,7 +202,13 @@ class _LoginPageState extends State<LoginPage> {
               : () => Navigator.of(
                   context,
                 ).push(noAnimationRoute(builder: (_) => const RegisterPage())),
-          child: const Text('Hesabın yok mu? Kayıt ol'),
+          child: Text(context.l10n.registerPrompt),
+        ),
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          onPressed: isLoading ? null : startDemo,
+          icon: const Icon(Icons.explore_outlined),
+          label: Text(context.l10n.exploreDemo),
         ),
       ],
     );

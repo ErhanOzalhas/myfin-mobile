@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 
 class WeeklyPerformanceCard extends StatelessWidget {
   const WeeklyPerformanceCard({
@@ -94,11 +95,11 @@ class WeeklyPerformanceCard extends StatelessWidget {
                       );
                     },
                   )
-                : const Center(
+                : Center(
                     child: Text(
-                      'Gerçek performans geçmişi oluşturuluyor.',
+                      context.l10n.performanceHistoryBuilding,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: const TextStyle(
                         color: Color(0xFF64748B),
                         fontSize: 13,
                         fontWeight: FontWeight.w400,
@@ -111,21 +112,21 @@ class WeeklyPerformanceCard extends StatelessWidget {
             children: [
               Expanded(
                 child: _PulseStat(
-                  label: 'Momentum',
+                  label: context.l10n.momentum,
                   value: momentumLabel,
                   color: color,
                 ),
               ),
               Expanded(
                 child: _PulseStat(
-                  label: 'Risk',
+                  label: context.l10n.risk,
                   value: riskLabel,
                   color: riskColor,
                 ),
               ),
               Expanded(
                 child: _PulseStat(
-                  label: 'Günlük Trend',
+                  label: context.l10n.dailyTrend,
                   value: dailyLabel,
                   color: const Color(0xFF008DB9),
                 ),

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/screens/intelligence/intelligence_page.dart';
 import '../models/dashboard_summary.dart';
 import '../models/ai/portfolio_intelligence.dart';
+import '../models/cash_movement.dart';
 import '../models/portfolio_item.dart';
 import '../models/portfolio_performance.dart';
 import '../models/portfolio_profile.dart';
 import '../repositories/dashboard_repository.dart';
+import '../repositories/cash_repository.dart';
 import '../repositories/market_repository.dart';
 import '../repositories/portfolio_repository.dart';
 import '../services/ai_analysis_service.dart';
@@ -50,6 +52,7 @@ import 'settings/portfolio_profiles_page.dart';
 import 'transactions/transaction_entry_page.dart';
 import '../services/portfolio_summary_service.dart';
 import '../utils/no_animation_route.dart';
+import '../l10n/l10n.dart';
 
 void _openPortfolioPage(BuildContext context) {
   Navigator.of(
@@ -64,9 +67,10 @@ void _openPortfolioCategory(BuildContext context, String category) {
 }
 
 void _openIntelligencePage(BuildContext context) {
-  Navigator.of(
-    context,
-  ).push(noAnimationRoute(builder: (_) => const IntelligencePage()));
+  Navigator.of(context).pushAndRemoveUntil(
+    noAnimationRoute(builder: (_) => const IntelligencePage()),
+    (route) => false,
+  );
 }
 
 void _openPerformanceReportPage(BuildContext context) {
@@ -160,6 +164,9 @@ class _MyFinHomeState extends State<MyFinHome> with WidgetsBindingObserver {
         child: RefreshIndicator(
           onRefresh: _refreshMarketData,
           child: ListView(
+            physics: const ClampingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
             padding: const EdgeInsets.fromLTRB(20, 18, 20, 110),
             children: [
               const _Header(),
@@ -192,23 +199,23 @@ class _MyFinHomeState extends State<MyFinHome> with WidgetsBindingObserver {
 
               const SizedBox(height: 24),
               SectionTitle(
-                title: 'Hızlı Performans',
-                action: 'Detay',
+                title: context.l10n.quickPerformance,
+                action: context.l10n.detail,
                 onActionTap: () => _openPerformanceReportPage(context),
               ),
               _PerformanceHighlights(refreshTick: _refreshTick),
 
               const SizedBox(height: 24),
               SectionTitle(
-                title: 'Son 7 Gün Performansı',
-                action: 'Trend',
+                title: context.l10n.lastSevenDaysPerformance,
+                action: context.l10n.trend,
                 onActionTap: () => _openPerformanceReportPage(context),
               ),
               _WeeklyPerformanceCard(refreshTick: _refreshTick),
               const SizedBox(height: 24),
               SectionTitle(
-                title: 'Portföy Dağılımı',
-                action: 'Detay',
+                title: context.l10n.portfolioDistribution,
+                action: context.l10n.detail,
                 onActionTap: () => _openPortfolioPage(context),
               ),
               _DashboardFadeIn(
@@ -218,14 +225,14 @@ class _MyFinHomeState extends State<MyFinHome> with WidgetsBindingObserver {
               const SizedBox(height: 14),
 
               const SizedBox(height: 24),
-              const SectionTitle(title: 'Portföy Nabzı'),
+              SectionTitle(title: context.l10n.portfolioPulse),
               _DashboardFadeIn(
                 delay: 260,
                 child: _PortfolioPulsePanel(refreshTick: _refreshTick),
               ),
               const SizedBox(height: 24),
               SectionTitle(
-                title: 'Akıllı İçgörüler',
+                title: context.l10n.smartInsights,
                 action: 'AI',
                 onActionTap: () => _openIntelligencePage(context),
               ),
@@ -235,8 +242,8 @@ class _MyFinHomeState extends State<MyFinHome> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 24),
               SectionTitle(
-                title: 'Takip Listesi',
-                action: 'İzle',
+                title: context.l10n.watchlist,
+                action: context.l10n.watch,
                 onActionTap: () => _openLiveMarketPage(context),
               ),
               _DashboardFadeIn(
@@ -245,8 +252,8 @@ class _MyFinHomeState extends State<MyFinHome> with WidgetsBindingObserver {
               ),
               const SizedBox(height: 24),
               SectionTitle(
-                title: 'İşlemler',
-                action: 'Tümü',
+                title: context.l10n.transactions,
+                action: context.l10n.all,
                 onActionTap: () => _openTransactionHistoryPage(context),
               ),
               const _RecentTransactions(),
@@ -322,7 +329,11 @@ class _PortfolioIntelligence {
   });
 }
 
-_PortfolioIntelligence _buildPortfolioIntelligence(List<PortfolioItem> items) {
+_PortfolioIntelligence _buildPortfolioIntelligence(
+  List<PortfolioItem> items, {
+  PortfolioValuation? valuation,
+  double cashBalance = 0,
+}) {
   if (items.isEmpty) {
     return const _PortfolioIntelligence(
       overallScore: 0,
@@ -344,11 +355,15 @@ _PortfolioIntelligence _buildPortfolioIntelligence(List<PortfolioItem> items) {
   }
 
   final portfolioSnapshot = const PortfolioIntelligenceService().build(items);
-  final valuation = PortfolioValuationService.instance.peek(items);
-  final scoreV2 = valuation == null
+  final resolvedValuation =
+      valuation ?? PortfolioValuationService.instance.peek(items);
+  final scoreV2 = resolvedValuation == null
       ? const PortfolioScoreServiceV2().calculate(items)
-      : const PortfolioScoreServiceV2().calculateFromValuation(valuation);
-  final total = valuation?.totalValue ?? portfolioSnapshot.totalValue;
+      : const PortfolioScoreServiceV2().calculateFromValuation(
+          resolvedValuation,
+          cashBalance: cashBalance,
+        );
+  final total = resolvedValuation?.totalValue ?? portfolioSnapshot.totalValue;
   if (total <= 0) {
     return const _PortfolioIntelligence(
       overallScore: 0,
@@ -372,10 +387,12 @@ _PortfolioIntelligence _buildPortfolioIntelligence(List<PortfolioItem> items) {
   final currencyWeights = <String, double>{};
   final countryWeights = <String, double>{};
 
-  final currentValues = <String, double>{
-    for (final entry in valuation?.items ?? const <PortfolioItemValuation>[])
-      entry.item.id: entry.currentValueInBaseCurrency,
-  };
+  final currentValues = <String, double>{};
+  if (resolvedValuation != null) {
+    for (final entry in resolvedValuation.items) {
+      currentValues[entry.item.id] = entry.currentValueInBaseCurrency;
+    }
+  }
 
   for (final item in items) {
     final weight = (currentValues[item.id] ?? item.totalCost) / total;
@@ -394,7 +411,8 @@ _PortfolioIntelligence _buildPortfolioIntelligence(List<PortfolioItem> items) {
 
   final fallbackBiggestPosition = _maxWeight(symbolWeights);
   final biggestPosition =
-      valuation != null || portfolioSnapshot.dominantAssetSymbol.isEmpty
+      (resolvedValuation?.items.isNotEmpty ?? false) ||
+          portfolioSnapshot.dominantAssetSymbol.isEmpty
       ? fallbackBiggestPosition
       : MapEntry(
           portfolioSnapshot.dominantAssetSymbol,
@@ -440,6 +458,19 @@ _PortfolioIntelligence _buildPortfolioIntelligence(List<PortfolioItem> items) {
     summary: summary,
     signals: signals,
   );
+}
+
+String _localizedIntelligenceSummary(
+  BuildContext context,
+  _PortfolioIntelligence intelligence,
+) {
+  if (intelligence.riskScore >= 72) {
+    return context.l10n.portfolioConcentrationHighSummary;
+  }
+  if (intelligence.diversificationScore >= 70) {
+    return context.l10n.portfolioHealthySummary;
+  }
+  return context.l10n.portfolioMediumSummary;
 }
 
 MapEntry<String, double> _maxWeight(Map<String, double> weights) {
@@ -539,164 +570,6 @@ String _inferCountry(PortfolioItem item) {
   return 'Türkiye';
 }
 
-class _HomeAIScoreSection extends StatelessWidget {
-  final int refreshTick;
-
-  const _HomeAIScoreSection({required this.refreshTick});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<List<PortfolioItem>>(
-      stream: PortfolioRepository.instance.watchPortfolio(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const SurfaceCard(
-            child: SizedBox(
-              height: 124,
-              child: Center(child: CircularProgressIndicator()),
-            ),
-          );
-        }
-
-        if (snapshot.hasError) {
-          return const SurfaceCard(
-            child: Text(
-              'AI skoru hesaplanırken bir hata oluştu.',
-              style: TextStyle(fontWeight: FontWeight.w400),
-            ),
-          );
-        }
-
-        final intelligence = _buildPortfolioIntelligence(snapshot.data ?? []);
-        return _PortfolioIntelligenceCard(intelligence: intelligence);
-      },
-    );
-  }
-}
-
-class _PortfolioIntelligenceCard extends StatelessWidget {
-  final _PortfolioIntelligence intelligence;
-
-  const _PortfolioIntelligenceCard({required this.intelligence});
-
-  @override
-  Widget build(BuildContext context) {
-    return SurfaceCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              IconBox(
-                icon: Icons.auto_awesome_rounded,
-                color: const Color(0xFF7C3AED),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Portföy AI Skoru',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w400,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                    SizedBox(height: 3),
-                    Text(
-                      'Genel portföy skoru',
-                      style: TextStyle(fontSize: 12, color: Colors.black45),
-                    ),
-                  ],
-                ),
-              ),
-              _ScorePill(score: intelligence.overallScore),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            intelligence.summary,
-            style: const TextStyle(
-              fontSize: 14,
-              height: 1.35,
-              color: Color(0xFF334155),
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniScoreTile(
-                  title: 'Risk',
-                  value: intelligence.riskScore,
-                  helper: 'Düşük daha iyi',
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MiniScoreTile(
-                  title: 'Çeşitlilik',
-                  value: intelligence.diversificationScore,
-                  helper: 'Yüksek daha iyi',
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniScoreTile(
-                  title: 'Sektör',
-                  value: intelligence.sectorScore,
-                  helper: intelligence.topSector,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MiniScoreTile(
-                  title: 'Döviz',
-                  value: intelligence.currencyScore,
-                  helper: intelligence.topCurrency,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          ...intelligence.signals.map(
-            (signal) => Padding(
-              padding: const EdgeInsets.only(top: 7),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.bolt_rounded,
-                    size: 17,
-                    color: Color(0xFF2563EB),
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      signal,
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: Color(0xFF475569),
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _RowQuickActions extends StatelessWidget {
   const _RowQuickActions();
 
@@ -707,7 +580,7 @@ class _RowQuickActions extends StatelessWidget {
         Expanded(
           child: _HomeShortcut(
             icon: Icons.account_balance_wallet_rounded,
-            label: 'Portföy',
+            label: context.l10n.portfolio,
             foreground: const Color(0xFF2563EB),
             gradientColors: const [Color(0xFFDCE7FF), Color(0xFFA9C4FF)],
             onTap: () => _openPortfolioPage(context),
@@ -717,7 +590,7 @@ class _RowQuickActions extends StatelessWidget {
         Expanded(
           child: _HomeShortcut(
             icon: Icons.add_rounded,
-            label: 'Yeni',
+            label: context.l10n.newItem,
             foreground: const Color(0xFF0369A1),
             gradientColors: const [Color(0xFFDDF4FF), Color(0xFF9CCAE9)],
             onTap: () {
@@ -734,7 +607,7 @@ class _RowQuickActions extends StatelessWidget {
         Expanded(
           child: _HomeShortcut(
             icon: Icons.trending_up_rounded,
-            label: 'Piyasa',
+            label: context.l10n.market,
             foreground: const Color(0xFF16A34A),
             gradientColors: const [Color(0xFFE2FBEA), Color(0xFFA8E3BD)],
             onTap: () => _openLiveMarketPage(context),
@@ -744,7 +617,7 @@ class _RowQuickActions extends StatelessWidget {
         Expanded(
           child: _HomeShortcut(
             icon: Icons.receipt_long_rounded,
-            label: 'Geçmiş',
+            label: context.l10n.history,
             foreground: const Color(0xFFF97316),
             gradientColors: const [Color(0xFFFFEBDD), Color(0xFFFFC79F)],
             onTap: () => _openTransactionHistoryPage(context),
@@ -849,93 +722,6 @@ class _HomeShortcut extends StatelessWidget {
   }
 }
 
-class _ScorePill extends StatelessWidget {
-  final int score;
-
-  const _ScorePill({required this.score});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFF7C3AED).withValues(alpha: .1),
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        '$score/100',
-        style: const TextStyle(
-          color: Color(0xFF6D28D9),
-          fontWeight: FontWeight.w400,
-          fontSize: 13,
-        ),
-      ),
-    );
-  }
-}
-
-class _MiniScoreTile extends StatelessWidget {
-  final String title;
-  final int value;
-  final String helper;
-
-  const _MiniScoreTile({
-    required this.title,
-    required this.value,
-    required this.helper,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scoreColor = value <= 40
-        ? const Color(0xFFDC2626)
-        : value <= 70
-        ? const Color(0xFFF59E0B)
-        : const Color(0xFF16A34A);
-
-    return Container(
-      padding: const EdgeInsets.all(13),
-      decoration: BoxDecoration(
-        color: scoreColor.withValues(alpha: .08),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: scoreColor.withValues(alpha: .24)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.black45,
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            '$value',
-            style: TextStyle(
-              color: scoreColor,
-              fontSize: 24,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            helper,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Color(0xFF64748B),
-              fontSize: 11,
-              fontWeight: FontWeight.w400,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _Header extends StatelessWidget {
   const _Header();
 
@@ -976,8 +762,8 @@ class _Header extends StatelessWidget {
     final isLoggedIn = user != null;
     final displayName = user?.displayName?.trim().isNotEmpty == true
         ? user!.displayName!.trim()
-        : 'MyFin kullanıcısı';
-    final email = user?.email ?? 'Giriş yapılmadı';
+        : context.l10n.myFinUserFallback;
+    final email = user?.email ?? context.l10n.notSignedIn;
 
     return Row(
       children: [
@@ -999,11 +785,11 @@ class _Header extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 14),
-        const Expanded(
+        Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              const Text(
                 'My Finans',
                 style: TextStyle(
                   fontSize: 28,
@@ -1012,16 +798,16 @@ class _Header extends StatelessWidget {
                   color: Color(0xFF0F172A),
                 ),
               ),
-              SizedBox(height: 2),
+              const SizedBox(height: 2),
               Text(
-                'Akıllı yatırım takibi',
-                style: TextStyle(fontSize: 14, color: Colors.black87),
+                context.l10n.smartInvestmentTracking,
+                style: const TextStyle(fontSize: 14, color: Colors.black87),
               ),
             ],
           ),
         ),
         PopupMenuButton<String>(
-          tooltip: 'Hesap',
+          tooltip: context.l10n.account,
           offset: const Offset(0, 52),
           constraints: const BoxConstraints(minWidth: 250, maxWidth: 300),
           onSelected: (value) async {
@@ -1082,7 +868,7 @@ class _Header extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          isLoggedIn ? displayName : 'Misafir kullanıcı',
+                          isLoggedIn ? displayName : context.l10n.guestUser,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -1108,23 +894,23 @@ class _Header extends StatelessWidget {
               ),
             ),
             const PopupMenuDivider(),
-            const PopupMenuItem<String>(
+            PopupMenuItem<String>(
               value: 'profiles',
               child: Row(
                 children: [
-                  Icon(Icons.switch_account_rounded, size: 20),
-                  SizedBox(width: 10),
-                  Text('Portföy profilleri'),
+                  const Icon(Icons.switch_account_rounded, size: 20),
+                  const SizedBox(width: 10),
+                  Text(context.l10n.portfolioProfiles),
                 ],
               ),
             ),
-            const PopupMenuItem<String>(
+            PopupMenuItem<String>(
               value: 'settings',
               child: Row(
                 children: [
-                  Icon(Icons.manage_accounts_rounded, size: 20),
-                  SizedBox(width: 10),
-                  Text('Hesap ayarlarım'),
+                  const Icon(Icons.manage_accounts_rounded, size: 20),
+                  const SizedBox(width: 10),
+                  Text(context.l10n.myAccountSettings),
                 ],
               ),
             ),
@@ -1137,7 +923,7 @@ class _Header extends StatelessWidget {
                     size: 20,
                   ),
                   const SizedBox(width: 10),
-                  Text(isLoggedIn ? 'Çıkış yap' : 'Giriş yap'),
+                  Text(isLoggedIn ? context.l10n.signOut : context.l10n.signIn),
                 ],
               ),
             ),
@@ -1169,7 +955,7 @@ class _Header extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  activeProfile?.name ?? 'Kişisel',
+                  activeProfile?.name ?? context.l10n.personal,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
@@ -1210,7 +996,6 @@ class _HeroPortfolioCard extends StatelessWidget {
         final items = snapshot.data ?? [];
 
         return FutureBuilder<DashboardSummary>(
-          key: ValueKey('hero-summary-$refreshTick-${items.length}'),
           future: _loadDashboardSummary(items, forceRefresh: refreshTick > 0),
           builder: (context, summarySnapshot) {
             final summary = summarySnapshot.data ?? _fallbackSummary(items);
@@ -1297,10 +1082,10 @@ class _PrimaryDashboardCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Portföy Özeti',
-                        style: TextStyle(
+                        context.l10n.portfolioSummary,
+                        style: const TextStyle(
                           color: Colors.white,
                           fontSize: 28,
                           fontWeight: FontWeight.w600,
@@ -1324,7 +1109,7 @@ class _PrimaryDashboardCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  'Toplam Portföy',
+                  context.l10n.totalPortfolio,
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: .74),
                     fontSize: 14,
@@ -1352,7 +1137,7 @@ class _PrimaryDashboardCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Maliyet: $totalCostText',
+                  context.l10n.costWithValue(totalCostText),
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: .76),
                     fontSize: 13,
@@ -1432,7 +1217,6 @@ class _KpiGrid extends StatelessWidget {
         final items = snapshot.data ?? [];
 
         return FutureBuilder<DashboardSummary>(
-          key: ValueKey('kpi-summary-$refreshTick-${items.length}'),
           future: _loadDashboardSummary(items, forceRefresh: refreshTick > 0),
           builder: (context, totalsSnapshot) {
             final summary = totalsSnapshot.data ?? _fallbackSummary(items);
@@ -1443,9 +1227,11 @@ class _KpiGrid extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricCard(
-                    title: 'Güncel Değer',
+                    title: context.l10n.currentValue,
                     value: formatCurrency(summary.currentValue),
-                    subtitle: 'Maliyet: ${formatCurrency(summary.totalCost)}',
+                    subtitle: context.l10n.costWithValue(
+                      formatCurrency(summary.totalCost),
+                    ),
                     icon: Icons.account_balance_wallet_rounded,
                     color: const Color(0xFF2563EB),
                     onTap: () => _openPortfolio(context),
@@ -1455,7 +1241,7 @@ class _KpiGrid extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _MetricCard(
-                    title: 'Kâr / Zarar',
+                    title: context.l10n.profitLoss,
                     value:
                         '${isPositive ? '+' : ''}${formatCurrency(summary.profitLoss)}',
                     subtitle: '${formatPercent(summary.profitPercent)} • Detay',
@@ -1490,7 +1276,6 @@ class _PerformanceHighlights extends StatelessWidget {
         final items = snapshot.data ?? [];
 
         return FutureBuilder<PortfolioValuation>(
-          key: ValueKey('performance-highlights-$refreshTick-${items.length}'),
           initialData: PortfolioValuationService.instance.peek(items),
           future: PortfolioValuationService.instance.calculate(
             items,
@@ -1499,13 +1284,14 @@ class _PerformanceHighlights extends StatelessWidget {
           builder: (context, valuationSnapshot) {
             final highlights = _PerformanceHighlightData.fromValuation(
               valuationSnapshot.data,
+              noDataLabel: context.l10n.noData,
             );
 
             return Row(
               children: [
                 Expanded(
                   child: _DualPerformanceCard(
-                    title: 'En İyi',
+                    title: context.l10n.best,
                     icon: Icons.emoji_events_rounded,
                     color: const Color(0xFF16A34A),
                     percentItem: highlights.bestPercent,
@@ -1516,7 +1302,7 @@ class _PerformanceHighlights extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: _DualPerformanceCard(
-                    title: 'En Zayıf',
+                    title: context.l10n.weakest,
                     icon: Icons.trending_down_rounded,
                     color: const Color(0xFFDC2626),
                     percentItem: highlights.worstPercent,
@@ -1547,11 +1333,12 @@ class _PerformanceHighlightData {
   final _PerformanceHighlightItem worstValue;
 
   factory _PerformanceHighlightData.fromValuation(
-    PortfolioValuation? valuation,
-  ) {
+    PortfolioValuation? valuation, {
+    required String noDataLabel,
+  }) {
     if (valuation == null || valuation.items.isEmpty) {
-      const empty = _PerformanceHighlightItem(name: '-', subtitle: 'Veri yok');
-      return const _PerformanceHighlightData(
+      final empty = _PerformanceHighlightItem(name: '-', subtitle: noDataLabel);
+      return _PerformanceHighlightData(
         bestPercent: empty,
         bestValue: empty,
         worstPercent: empty,
@@ -1828,12 +1615,11 @@ class _WeeklyPerformanceCard extends StatelessWidget {
         }
 
         if (items.isEmpty) {
-          return const SurfaceCard(
+          return SurfaceCard(
             child: EmptyStateLine(
               icon: Icons.show_chart_rounded,
-              title: 'Trend grafiği beklemede',
-              subtitle:
-                  'Portföye varlık eklediğinde 7 günlük performans simülasyonu oluşacak.',
+              title: context.l10n.trendChartWaiting,
+              subtitle: context.l10n.trendChartWaitingDescription,
             ),
           );
         }
@@ -1841,7 +1627,6 @@ class _WeeklyPerformanceCard extends StatelessWidget {
         final end = DateTime.now();
         final start = end.subtract(const Duration(days: 6));
         return FutureBuilder<PortfolioPerformance>(
-          key: ValueKey('weekly-performance-$refreshTick-${items.length}'),
           future: PortfolioPerformanceService.instance.load(
             items: items,
             start: start,
@@ -1857,13 +1642,13 @@ class _WeeklyPerformanceCard extends StatelessWidget {
 
             return WeeklyPerformanceCard(
               title: !hasHistory
-                  ? 'Geçmiş oluşturuluyor'
+                  ? context.l10n.historyBuilding
                   : isPositive
-                  ? 'Gidişat olumlu'
-                  : 'Gidişat zayıflıyor',
+                  ? context.l10n.directionPositive
+                  : context.l10n.directionWeakening,
               subtitle: hasHistory
-                  ? 'Son 7 günün gerçek portföy kapanışları.'
-                  : 'İlk günlük kapanış kaydedildi.',
+                  ? context.l10n.actualSevenDayCloses
+                  : context.l10n.firstDailyCloseSaved,
               changeText: formatPercent(performance?.totalReturnPercent ?? 0),
               values: performance?.chartValues ?? const [],
               dates:
@@ -1873,8 +1658,15 @@ class _WeeklyPerformanceCard extends StatelessWidget {
                   const [],
               isPositive: isPositive,
               color: color,
-              momentumLabel: performance?.momentumLabel ?? 'Bekleniyor',
-              riskLabel: performance?.riskLabel ?? 'Bekleniyor',
+              momentumLabel:
+                  _localizedPerformanceLabel(
+                    context,
+                    performance?.momentumLabel,
+                  ) ??
+                  context.l10n.waiting,
+              riskLabel:
+                  _localizedPerformanceLabel(context, performance?.riskLabel) ??
+                  context.l10n.waiting,
               riskColor: _performanceRiskColor(performance),
               dailyLabel: formatPercent(
                 performance?.averageDailyReturnPercent ?? 0,
@@ -1899,19 +1691,61 @@ Color _performanceRiskColor(PortfolioPerformance? performance) {
   return const Color(0xFF16A34A);
 }
 
-class _DashboardFadeIn extends StatelessWidget {
+String? _localizedPerformanceLabel(BuildContext context, String? label) {
+  if (label == null || label.trim().isEmpty) return null;
+  switch (label.trim().toLowerCase()) {
+    case 'pozitif':
+      return context.l10n.positive;
+    case 'düşük':
+      return context.l10n.low;
+    case 'bekleniyor':
+      return context.l10n.waiting;
+    default:
+      return label;
+  }
+}
+
+class _DashboardFadeIn extends StatefulWidget {
   final Widget child;
   final int delay;
 
   const _DashboardFadeIn({required this.child, this.delay = 0});
 
   @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 520 + delay),
+  State<_DashboardFadeIn> createState() => _DashboardFadeInState();
+}
+
+class _DashboardFadeInState extends State<_DashboardFadeIn>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: 520 + widget.delay),
+    );
+    _animation = CurvedAnimation(
+      parent: _controller,
       curve: Curves.easeOutCubic,
-      builder: (context, value, child) {
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        final value = _animation.value;
         return Opacity(
           opacity: value,
           child: Transform.translate(
@@ -1920,51 +1754,84 @@ class _DashboardFadeIn extends StatelessWidget {
           ),
         );
       },
-      child: child,
+      child: widget.child,
     );
   }
 }
 
-class _MarketTicker extends StatelessWidget {
+class _MarketTicker extends StatefulWidget {
   final int refreshTick;
 
   const _MarketTicker({required this.refreshTick});
 
   @override
-  Widget build(BuildContext context) {
-    return MarketTicker(
-      onTap: () => _openLiveMarketPage(context),
-      rows: const [
-        MarketTickerRowData(
-          flag: '🇺🇸',
-          name: 'USD / TRY',
-          value: '39,82',
-          change: '+0,18%',
-          positive: true,
-        ),
-        MarketTickerRowData(
-          flag: '🇪🇺',
-          name: 'EUR / TRY',
-          value: '46,73',
-          change: '+0,09%',
-          positive: true,
-        ),
-        MarketTickerRowData(
-          flag: '🥇',
-          name: 'Gram Altın',
-          value: '4.851,00 TL',
-          change: '-0,12%',
-          positive: false,
-        ),
-        MarketTickerRowData(
-          flag: '📈',
-          name: 'BIST 100',
-          value: '10.421',
-          change: '+1,34%',
-          positive: true,
-        ),
-      ],
+  State<_MarketTicker> createState() => _MarketTickerState();
+}
+
+class _MarketTickerState extends State<_MarketTicker> {
+  List<MarketTickerRowData> _rows = const [];
+  bool _didLoad = false;
+  int _requestId = 0;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didLoad) {
+      _didLoad = true;
+      _loadQuotes();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _MarketTicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.refreshTick != widget.refreshTick) {
+      _loadQuotes(forceRefresh: true);
+    }
+  }
+
+  Future<void> _loadQuotes({bool forceRefresh = false}) async {
+    final requestId = ++_requestId;
+    final specs = [
+      ('USD/TRY', 'USD / TRY', 'FX', false),
+      ('EUR/TRY', 'EUR / TRY', 'FX', false),
+      ('GRAM_ALTIN', 'Gram ${context.l10n.gold}', 'TR_GOLD', true),
+      ('XU100', 'BIST 100', 'XIST', false),
+    ];
+
+    final results = await Future.wait(
+      specs.map((spec) async {
+        try {
+          final quote = await MarketService.instance.getQuote(
+            spec.$1,
+            exchange: spec.$3,
+            forceRefresh: forceRefresh,
+          );
+          return MarketTickerRowData(
+            flag: '',
+            name: spec.$2,
+            value: spec.$4
+                ? formatCurrency(quote.price, quote.currency)
+                : formatTurkishDecimal(quote.price),
+            change: formatPercent(quote.changePercent),
+            positive: quote.changePercent >= 0,
+          );
+        } catch (_) {
+          return null;
+        }
+      }),
     );
+
+    if (!mounted || requestId != _requestId) return;
+    final liveRows = results.whereType<MarketTickerRowData>().toList();
+    if (liveRows.isNotEmpty) {
+      setState(() => _rows = liveRows);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MarketTicker(onTap: () => _openLiveMarketPage(context), rows: _rows);
   }
 }
 
@@ -1990,18 +1857,16 @@ class _DistributionCard extends StatelessWidget {
         }
 
         if (items.isEmpty) {
-          return const SurfaceCard(
+          return SurfaceCard(
             child: EmptyStateLine(
               icon: Icons.donut_large_rounded,
-              title: 'Dağılım için veri yok',
-              subtitle:
-                  'Varlık eklediğinde portföy dağılımı otomatik hesaplanacak.',
+              title: context.l10n.distributionNoData,
+              subtitle: context.l10n.distributionNoDataDescription,
             ),
           );
         }
 
         return FutureBuilder<PortfolioValuation>(
-          key: ValueKey('distribution-$refreshTick-${items.length}'),
           initialData: PortfolioValuationService.instance.peek(items),
           future: PortfolioValuationService.instance.calculate(
             items,
@@ -2019,14 +1884,17 @@ class _DistributionCard extends StatelessWidget {
               items: distribution.segments
                   .map(
                     (segment) => DistributionItem(
-                      label: segment.label,
+                      label: _localizedAssetTypeLabel(context, segment.label),
                       value: segment.ratio * distribution.totalValue,
                       color: segment.color,
                       changePercent: performance[segment.label],
                     ),
                   )
                   .toList(),
-              onItemTap: (item) => _openPortfolioCategory(context, item.label),
+              onItemTap: (item) => _openPortfolioCategory(
+                context,
+                _internalAssetCategory(context, item.label),
+              ),
             );
           },
         );
@@ -2231,21 +2099,20 @@ class _PortfolioPulsePanel extends StatelessWidget {
         }
 
         if (items.isEmpty) {
-          return const SurfaceCard(
+          return SurfaceCard(
             child: EmptyStateLine(
               icon: Icons.monitor_heart_rounded,
-              title: 'Portföy nabzı beklemede',
-              subtitle:
-                  'Varlık ekledikçe risk, yoğunluk ve günlük sinyal burada oluşacak.',
+              title: context.l10n.portfolioPulseWaiting,
+              subtitle: context.l10n.portfolioPulseWaitingDescription,
             ),
           );
         }
 
-        final intelligence = _buildPortfolioIntelligence(items);
         final portfolio = const PortfolioIntelligenceService().build(items);
-        final pulse = _PulseData.fromIntelligence(
+        final pulse = _PulseData.localized(
+          context: context,
           portfolio: portfolio,
-          score: PortfolioAnalyzer.analyze(items).aiScore,
+          score: const PortfolioScoreServiceV2().calculate(items).overallScore,
         );
 
         final dominantType = portfolio.dominantType;
@@ -2331,6 +2198,51 @@ class _PulseData {
     required this.color,
     required this.icon,
   });
+
+  factory _PulseData.localized({
+    required BuildContext context,
+    required PortfolioIntelligence portfolio,
+    required int score,
+  }) {
+    final dominantLabel = portfolio.dominantType.isEmpty
+        ? context.l10n.other
+        : _localizedAssetTypeLabel(context, portfolio.dominantType);
+    final safeScore = score.clamp(0, 100).toDouble();
+    final dominantPercent = (portfolio.dominantTypeWeight * 100).round();
+
+    if (safeScore >= 75 && !portfolio.hasDominantType) {
+      return _PulseData(
+        score: safeScore,
+        title: context.l10n.portfolioBalanceStrong,
+        message: context.l10n.dominantControlledStrong(dominantLabel),
+        dominantLabel: dominantLabel,
+        color: const Color(0xFF16A34A),
+        icon: Icons.verified_rounded,
+      );
+    }
+    if (safeScore >= 55) {
+      return _PulseData(
+        score: safeScore,
+        title: context.l10n.portfolioBalanceWatch,
+        message: portfolio.hasDominantType
+            ? context.l10n.dominantPercentWatch(dominantLabel, dominantPercent)
+            : context.l10n.portfolioWatchBalanced,
+        dominantLabel: dominantLabel,
+        color: const Color(0xFFF59E0B),
+        icon: Icons.warning_amber_rounded,
+      );
+    }
+    return _PulseData(
+      score: safeScore,
+      title: context.l10n.highRiskConcentration,
+      message: portfolio.hasDominantType
+          ? context.l10n.dominantCategoryHigh(dominantLabel)
+          : context.l10n.portfolioRiskSignalHigh,
+      dominantLabel: dominantLabel,
+      color: const Color(0xFFDC2626),
+      icon: Icons.report_rounded,
+    );
+  }
 
   factory _PulseData.fromIntelligence({
     required PortfolioIntelligence portfolio,
@@ -2495,6 +2407,38 @@ String _assetTypeLabel(String type) {
   }
 }
 
+String _localizedAssetTypeLabel(BuildContext context, String type) {
+  switch (_normalizedAssetCategory(type)) {
+    case 'altin':
+      return context.l10n.gold;
+    case 'hisse':
+      return context.l10n.stock;
+    case 'doviz':
+      return context.l10n.foreignCurrency;
+    case 'kripto':
+      return context.l10n.crypto;
+    case 'fon':
+      return context.l10n.fund;
+    case 'endeks':
+      return context.l10n.index;
+    case 'emtia':
+      return context.l10n.commodity;
+    default:
+      return type.isEmpty ? context.l10n.other : type;
+  }
+}
+
+String _internalAssetCategory(BuildContext context, String label) {
+  if (label == context.l10n.gold) return 'Altın';
+  if (label == context.l10n.stock) return 'Hisse';
+  if (label == context.l10n.foreignCurrency) return 'Döviz';
+  if (label == context.l10n.crypto) return 'Kripto';
+  if (label == context.l10n.fund) return 'Fon';
+  if (label == context.l10n.index) return 'Endeks';
+  if (label == context.l10n.commodity) return 'Emtia';
+  return label;
+}
+
 String _portfolioItemDisplayName(List<PortfolioItem> items, String symbol) {
   final normalizedSymbol = symbol.trim().toUpperCase();
   for (final item in items) {
@@ -2624,22 +2568,25 @@ class _SmartInsightsPanel extends StatelessWidget {
         }
 
         if (items.isEmpty) {
-          return const SurfaceCard(
+          return SurfaceCard(
             child: EmptyStateLine(
               icon: Icons.psychology_rounded,
-              title: 'Akıllı içgörü beklemede',
-              subtitle:
-                  'Portföye varlık eklediğinde odak, risk ve aksiyon önerileri oluşacak.',
+              title: context.l10n.smartInsightsWaiting,
+              subtitle: context.l10n.smartInsightsWaitingDescription,
             ),
           );
         }
 
         return FutureBuilder<_SmartInsightData>(
-          key: ValueKey('smart-insights-$refreshTick-${items.length}'),
-          future: _loadSmartInsightData(items),
+          future: _loadSmartInsightData(context, items),
           builder: (context, insightSnapshot) {
             final data =
-                insightSnapshot.data ?? _SmartInsightData.fromCost(items);
+                insightSnapshot.data ??
+                _SmartInsightData.localized(
+                  context: context,
+                  portfolio: const PortfolioIntelligenceService().build(items),
+                  score: _buildPortfolioIntelligence(items).overallScore,
+                );
             return SmartInsightsPanel(
               title: data.title,
               message: data.message,
@@ -2659,14 +2606,17 @@ class _SmartInsightsPanel extends StatelessWidget {
 }
 
 Future<_SmartInsightData> _loadSmartInsightData(
+  BuildContext context,
   List<PortfolioItem> items,
-) async {
+) {
   final portfolio = const PortfolioIntelligenceService().build(items);
   final intelligence = _buildPortfolioIntelligence(items);
-
-  return _SmartInsightData.fromPortfolio(
-    portfolio: portfolio,
-    score: intelligence.overallScore,
+  return Future<_SmartInsightData>.value(
+    _SmartInsightData.localized(
+      context: context,
+      portfolio: portfolio,
+      score: intelligence.overallScore,
+    ),
   );
 }
 
@@ -2690,6 +2640,78 @@ class _SmartInsightData {
     required this.color,
     required this.icon,
   });
+
+  factory _SmartInsightData.localized({
+    required BuildContext context,
+    required PortfolioIntelligence portfolio,
+    required int score,
+  }) {
+    final dominantLabel = portfolio.dominantType.isEmpty
+        ? context.l10n.other
+        : _localizedAssetTypeLabel(context, portfolio.dominantType);
+    final dominantPercent = (portfolio.dominantTypeWeight * 100).round();
+    final profitPercent = portfolio.profitLossPercent;
+    final assetCount = portfolio.assetCount;
+    final safeScore = score.clamp(0, 100);
+    final actions = <String>[
+      portfolio.dominantTypeWeight > .60
+          ? context.l10n.actionReduceConcentration(
+              dominantLabel,
+              dominantPercent,
+            )
+          : context.l10n.actionKeepDiversification,
+      profitPercent >= 5
+          ? context.l10n.actionReviewProfitTargets
+          : profitPercent <= -5
+          ? context.l10n.actionReviewLossRisk
+          : context.l10n.actionWaitForDirection,
+      assetCount < 3
+          ? context.l10n.actionAddAlternatives
+          : context.l10n.actionCompareWeekly(assetCount),
+    ];
+    final evidence = context.l10n.aiEvidence(
+      dominantLabel,
+      dominantPercent,
+      assetCount,
+      safeScore,
+    );
+    final confidence = (58 + (assetCount * 7)).clamp(60, 92).round();
+
+    if (safeScore >= 75 && !portfolio.hasDominantType && profitPercent >= -4) {
+      return _SmartInsightData(
+        title: context.l10n.aiPositiveOutlook,
+        message: context.l10n.aiHealthyMessage,
+        badge: context.l10n.strong,
+        actions: actions,
+        evidence: evidence,
+        confidence: confidence,
+        color: const Color(0xFF16A34A),
+        icon: Icons.auto_awesome_rounded,
+      );
+    }
+    if (safeScore < 60 || profitPercent <= -4 || portfolio.hasDominantType) {
+      return _SmartInsightData(
+        title: context.l10n.aiAttentionAlert,
+        message: context.l10n.aiConcentrationMessage(dominantLabel),
+        badge: context.l10n.attention,
+        actions: actions,
+        evidence: evidence,
+        confidence: confidence,
+        color: const Color(0xFFDC2626),
+        icon: Icons.notification_important_rounded,
+      );
+    }
+    return _SmartInsightData(
+      title: context.l10n.aiBalancedOutlook,
+      message: context.l10n.aiBalancedMessage,
+      badge: context.l10n.balanced,
+      actions: actions,
+      evidence: evidence,
+      confidence: confidence,
+      color: const Color(0xFF008DB9),
+      icon: Icons.psychology_rounded,
+    );
+  }
 
   factory _SmartInsightData.fromCost(List<PortfolioItem> items) {
     final portfolio = const PortfolioIntelligenceService().build(items);
@@ -2893,11 +2915,11 @@ class _RecentTransactions extends StatelessWidget {
         }
 
         if (snapshot.hasError) {
-          return const SurfaceCard(
+          return SurfaceCard(
             padding: EdgeInsets.all(18),
             child: Text(
-              'Son işlemler alınırken bir sorun oluştu.',
-              style: TextStyle(fontWeight: FontWeight.w400),
+              context.l10n.recentTransactionsError,
+              style: const TextStyle(fontWeight: FontWeight.w400),
             ),
           );
         }
@@ -2925,22 +2947,22 @@ class _RecentTransactions extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Henüz işlem yok',
-                            style: TextStyle(
+                            context.l10n.noTransactionsYet,
+                            style: const TextStyle(
                               color: Color(0xFF0F172A),
                               fontWeight: FontWeight.w400,
                               fontSize: 16,
                             ),
                           ),
-                          SizedBox(height: 3),
+                          const SizedBox(height: 3),
                           Text(
-                            'Alış veya satış işlemi eklediğinde burada görünecek.',
-                            style: TextStyle(
+                            context.l10n.noTransactionsDescription,
+                            style: const TextStyle(
                               color: Colors.black54,
                               fontWeight: FontWeight.w400,
                             ),
@@ -2963,7 +2985,7 @@ class _RecentTransactions extends StatelessWidget {
                       );
                     },
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Yeni İşlem'),
+                    label: Text(context.l10n.newTransaction),
                   ),
                 ),
               ],
@@ -2992,9 +3014,16 @@ class _RecentTransactions extends StatelessWidget {
               symbol: assetName.isEmpty || assetName == symbol
                   ? symbol
                   : '$symbol • $assetName',
-              type: type,
+              type: type == 'Satış'
+                  ? context.l10n.sell
+                  : type == 'Alış'
+                  ? context.l10n.buy
+                  : type,
               amount: formatCurrency(total, currency),
-              detail: '${formatQuantity(quantity)} adet • $formattedDate',
+              detail: context.l10n.unitsWithDate(
+                formatQuantity(quantity),
+                formattedDate,
+              ),
               isSell: type == 'Satış',
               onTap: () {
                 Navigator.of(context).push(
@@ -3161,301 +3190,359 @@ class _MyFinIntelligenceHeroState extends State<_MyFinIntelligenceHero>
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<List<PortfolioItem>>(
-      stream: PortfolioRepository.instance.watchPortfolio(),
-      builder: (context, snapshot) {
-        final items = snapshot.data ?? [];
-        final intelligence = _buildPortfolioIntelligence(items);
-        final analysis = PortfolioAnalyzer.analyze(items);
-        final portfolio = const PortfolioIntelligenceService().build(items);
-        final aiScore = analysis.aiScore;
-        final scoreColor = _scoreColor(aiScore);
+    return StreamBuilder<CashBalanceSnapshot>(
+      stream: CashRepository.instance.watchBalance(),
+      builder: (context, cashSnapshot) {
+        if (!cashSnapshot.hasData) {
+          return const _MyFinIntelligenceLoadingCard();
+        }
+        final cashBalance = cashSnapshot.data!.balance;
+        return StreamBuilder<List<PortfolioItem>>(
+          stream: PortfolioRepository.instance.watchPortfolio(),
+          builder: (context, snapshot) {
+            if (!snapshot.hasData) {
+              return const _MyFinIntelligenceLoadingCard();
+            }
+            final items = snapshot.data!;
+            return FutureBuilder<PortfolioValuation>(
+              initialData: PortfolioValuationService.instance.peek(items),
+              future: PortfolioValuationService.instance.calculate(items),
+              builder: (context, valuationSnapshot) {
+                if (!valuationSnapshot.hasData) {
+                  return const _MyFinIntelligenceLoadingCard();
+                }
+                final valuation = valuationSnapshot.data!;
+                final scoreResult = const PortfolioScoreServiceV2()
+                    .calculateFromValuation(
+                      valuation,
+                      cashBalance: cashBalance,
+                    );
+                final intelligence = _buildPortfolioIntelligence(
+                  items,
+                  valuation: valuation,
+                  cashBalance: cashBalance,
+                );
+                final analysis = PortfolioAnalyzer.analyze(
+                  items,
+                  scoreResult: scoreResult,
+                );
+                final portfolio = const PortfolioIntelligenceService().build(
+                  items,
+                );
+                final aiScore = scoreResult.overallScore;
+                final scoreColor = _scoreColor(aiScore);
 
-        final summary = items.isEmpty
-            ? 'İlk varlığını eklediğinde MyFin portföyünü analiz etmeye başlayacak.'
-            : intelligence.summary;
+                final summary = items.isEmpty
+                    ? context.l10n.addFirstAssetForAnalysis
+                    : _localizedIntelligenceSummary(context, intelligence);
 
-        return Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(28),
-            onTap: () => _openIntelligencePage(context),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: .055),
-                    blurRadius: 26,
-                    offset: const Offset(0, 14),
-                  ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      AnimatedBuilder(
-                        animation: _controller,
-                        builder: (context, child) {
-                          final glow = .12 + (_controller.value * .18);
-                          return Container(
-                            width: 58,
-                            height: 58,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF7C3AED), Color(0xFF0EA5E9)],
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(
-                                    0xFF7C3AED,
-                                  ).withValues(alpha: glow),
-                                  blurRadius: 24,
-                                  offset: const Offset(0, 10),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(
-                              Icons.auto_awesome_rounded,
-                              color: Colors.white,
-                              size: 30,
-                            ),
-                          );
-                        },
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: SizedBox(
-                          height: 58,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              'MyFin Intelligence',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Color(0xFF0F172A),
-                                fontSize: 22,
-                                fontWeight: FontWeight.w600,
-                                letterSpacing: -.15,
-                                height: 1.24,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scoreColor.withValues(alpha: .10),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          '$aiScore/100',
-                          style: TextStyle(
-                            color: scoreColor,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w400,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 0),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 72),
-                    child: Text(
-                      'AI destekli portföy merkezi',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.black87,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    summary,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF334155),
-                      fontSize: 14,
-                      height: 1.35,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  if (items.isNotEmpty) ...[
-                    Container(
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(28),
+                    onTap: () => _openIntelligencePage(context),
+                    child: Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(28),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: .055),
+                            blurRadius: 26,
+                            offset: const Offset(0, 14),
+                          ),
+                        ],
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Icon(
-                                portfolio.hasDominantAsset
-                                    ? Icons.warning_amber_rounded
-                                    : Icons.tips_and_updates_rounded,
-                                size: 17,
-                                color: portfolio.hasDominantAsset
-                                    ? const Color(0xFFF59E0B)
-                                    : const Color(0xFF7C3AED),
+                              AnimatedBuilder(
+                                animation: _controller,
+                                builder: (context, child) {
+                                  final glow = .12 + (_controller.value * .18);
+                                  return Container(
+                                    width: 58,
+                                    height: 58,
+                                    decoration: BoxDecoration(
+                                      gradient: const LinearGradient(
+                                        colors: [
+                                          Color(0xFF7C3AED),
+                                          Color(0xFF0EA5E9),
+                                        ],
+                                      ),
+                                      borderRadius: BorderRadius.circular(20),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: const Color(
+                                            0xFF7C3AED,
+                                          ).withValues(alpha: glow),
+                                          blurRadius: 24,
+                                          offset: const Offset(0, 10),
+                                        ),
+                                      ],
+                                    ),
+                                    child: const Icon(
+                                      Icons.auto_awesome_rounded,
+                                      color: Colors.white,
+                                      size: 30,
+                                    ),
+                                  );
+                                },
                               ),
-                              const SizedBox(width: 7),
-                              Text(
-                                portfolio.hasDominantAsset
-                                    ? 'Bugünün odağı: Yoğunluğu dengele'
-                                    : 'Bugünün odağı: Dengeni koru',
-                                style: const TextStyle(
-                                  color: Color(0xFF0F172A),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 58,
+                                  child: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Text(
+                                      'MyFin Intelligence',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Color(0xFF0F172A),
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: -.15,
+                                        height: 1.24,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 5),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: scoreColor.withValues(alpha: .10),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  '$aiScore/100',
+                                  style: TextStyle(
+                                    color: scoreColor,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _AiMetric(
-                                  label: 'Çeşitlilik',
-                                  value:
-                                      '${intelligence.diversificationScore}/100',
-                                  color: _scoreColor(
-                                    intelligence.diversificationScore,
-                                  ),
-                                ),
+                          const SizedBox(height: 0),
+                          Padding(
+                            padding: const EdgeInsets.only(left: 72),
+                            child: Text(
+                              context.l10n.aiPoweredPortfolioCenter,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.black87,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w400,
                               ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _AiMetric(
-                                  label: 'Risk',
-                                  value: '${intelligence.riskScore}/100',
-                                  color: intelligence.riskScore >= 70
-                                      ? const Color(0xFFDC2626)
-                                      : intelligence.riskScore >= 50
-                                      ? const Color(0xFFF59E0B)
-                                      : const Color(0xFF16A34A),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _AiMetric(
-                                  label: 'En büyük pay',
-                                  value:
-                                      '${(portfolio.dominantAssetWeight * 100).round()}%',
-                                  caption: _portfolioItemDisplayName(
-                                    items,
-                                    portfolio.dominantAssetSymbol,
-                                  ),
-                                  color: const Color(0xFF008DB9),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
+                          const SizedBox(height: 10),
+                          Text(
+                            summary,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF334155),
+                              fontSize: 14,
+                              height: 1.35,
+                              fontWeight: FontWeight.w400,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          if (items.isNotEmpty) ...[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF8FAFC),
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        portfolio.hasDominantAsset
+                                            ? Icons.warning_amber_rounded
+                                            : Icons.tips_and_updates_rounded,
+                                        size: 17,
+                                        color: portfolio.hasDominantAsset
+                                            ? const Color(0xFFF59E0B)
+                                            : const Color(0xFF7C3AED),
+                                      ),
+                                      const SizedBox(width: 7),
+                                      Expanded(
+                                        child: Text(
+                                          portfolio.hasDominantAsset
+                                              ? context
+                                                    .l10n
+                                                    .todayFocusReduceConcentration
+                                              : context
+                                                    .l10n
+                                                    .todayFocusKeepBalance,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Color(0xFF0F172A),
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w600,
+                                            height: 1.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: _AiMetric(
+                                          label: context.l10n.diversity,
+                                          value:
+                                              '${intelligence.diversificationScore}/100',
+                                          color: _scoreColor(
+                                            intelligence.diversificationScore,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: _AiMetric(
+                                          label: context.l10n.risk,
+                                          value:
+                                              '${intelligence.riskScore}/100',
+                                          color: intelligence.riskScore >= 70
+                                              ? const Color(0xFFDC2626)
+                                              : intelligence.riskScore >= 50
+                                              ? const Color(0xFFF59E0B)
+                                              : const Color(0xFF16A34A),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: _AiMetric(
+                                          label: context.l10n.largestShare,
+                                          value:
+                                              '${(portfolio.dominantAssetWeight * 100).round()}%',
+                                          caption: _portfolioItemDisplayName(
+                                            items,
+                                            portfolio.dominantAssetSymbol,
+                                          ),
+                                          color: const Color(0xFF008DB9),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const _PromptAiSparkles(),
+                                const SizedBox(width: 10),
+                                Text(
+                                  context.l10n.whatsOnYourMind,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF334155),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 9),
+                            Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _AiQuickPrompt(
+                                        label: context.l10n.riskAnalysis,
+                                        icon: Icons.shield_outlined,
+                                        onTap: () => _openChat(
+                                          context,
+                                          analysis,
+                                          items,
+                                          context.l10n.riskAnalysisQuestion,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: _AiQuickPrompt(
+                                        label: context.l10n.reviewDistribution,
+                                        icon: Icons.pie_chart_outline_rounded,
+                                        onTap: () => _openChat(
+                                          context,
+                                          analysis,
+                                          items,
+                                          context.l10n.distributionQuestion,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _AiQuickPrompt(
+                                        label: context.l10n.marketAgenda,
+                                        icon: Icons.public_rounded,
+                                        onTap: () => _openChat(
+                                          context,
+                                          analysis,
+                                          items,
+                                          context.l10n.marketAgendaQuestion,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: _AiQuickPrompt(
+                                        label: context.l10n.balancePlan,
+                                        icon: Icons.balance_rounded,
+                                        onTap: () => _openChat(
+                                          context,
+                                          analysis,
+                                          items,
+                                          context.l10n.balancePlanQuestion,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                          ],
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        _PromptAiSparkles(),
-                        SizedBox(width: 10),
-                        _AnimatedQuestionTitle(),
-                      ],
-                    ),
-                    const SizedBox(height: 9),
-                    Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _AiQuickPrompt(
-                                label: 'Risk analizi',
-                                icon: Icons.shield_outlined,
-                                onTap: () => _openChat(
-                                  context,
-                                  analysis,
-                                  items,
-                                  'Portföyümdeki en önemli riskleri ve azaltmak için atabileceğim 3 adımı açıklar mısın?',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _AiQuickPrompt(
-                                label: 'Dağılımı incele',
-                                icon: Icons.pie_chart_outline_rounded,
-                                onTap: () => _openChat(
-                                  context,
-                                  analysis,
-                                  items,
-                                  'Portföy dağılımımı incele; yoğunlaşan alanları ve dengelemek için alternatifleri anlat.',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _AiQuickPrompt(
-                                label: 'Piyasa gündemi',
-                                icon: Icons.public_rounded,
-                                onTap: () => _openChat(
-                                  context,
-                                  analysis,
-                                  items,
-                                  'Bugünün piyasa gündemini ve portföyümü etkileyebilecek önemli gelişmeleri özetler misin?',
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _AiQuickPrompt(
-                                label: 'Denge planı',
-                                icon: Icons.balance_rounded,
-                                onTap: () => _openChat(
-                                  context,
-                                  analysis,
-                                  items,
-                                  'Portföyümdeki bozuk dağılımı iyileştirmek için öncelik sırasına göre kısa bir denge planı hazırlar mısın?',
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                ],
-              ),
-            ),
-          ),
+                  ),
+                );
+              },
+            );
+          },
         );
       },
     );
@@ -3475,6 +3562,31 @@ class _MyFinIntelligenceHeroState extends State<_MyFinIntelligenceHero>
           initialQuestion: initialQuestion,
         ),
       ),
+    );
+  }
+}
+
+class _MyFinIntelligenceLoadingCard extends StatelessWidget {
+  const _MyFinIntelligenceLoadingCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      height: 180,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(28),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: .055),
+            blurRadius: 26,
+            offset: const Offset(0, 14),
+          ),
+        ],
+      ),
+      child: const CircularProgressIndicator(),
     );
   }
 }
@@ -3526,23 +3638,23 @@ class _MyFinAskAiButton extends StatelessWidget {
                 children: [
                   const _PulsingAiGlowIcon(),
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          "MyFin AI'ye Sor",
-                          style: TextStyle(
+                          context.l10n.askMyFinAi,
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          'Portföyün veya piyasa hakkında konuş',
-                          style: TextStyle(
+                          context.l10n.talkAboutPortfolioOrMarket,
+                          style: const TextStyle(
                             color: Color(0xFFD7F1FF),
                             fontSize: 11,
                           ),
@@ -3634,18 +3746,25 @@ class _AiQuickPrompt extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: 15, color: const Color(0xFF475569)),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF334155),
-                  fontWeight: FontWeight.w600,
+              const SizedBox(width: 5),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: Color(0xFF334155),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
               ),
             ],

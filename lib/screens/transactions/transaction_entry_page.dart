@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:flutter/services.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
+import '../../auth/demo_conversion_page.dart';
 import '../../models/portfolio_item.dart';
 import '../../models/cash_movement.dart';
 import '../../repositories/portfolio_repository.dart';
@@ -19,7 +22,9 @@ import '../../services/market/registry/asset_registry.dart';
 import '../../services/market/search/coingecko_coin_index.dart';
 import '../../services/market/search/unified_asset_search_service.dart';
 import '../../services/portfolio_rebuild_service.dart';
+import '../../services/subscription_service.dart';
 import '../../utils/myfin_formatters.dart';
+import '../../utils/premium_gate.dart';
 import '../../widgets/common/surface_card.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
 import '../../utils/no_animation_route.dart';
@@ -658,6 +663,18 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
 
       if (_transactionType == 'Alış') {
         if (existingItem == null) {
+          final plan = await SubscriptionService.instance.refresh(force: true);
+          final assetLimit = plan.activeAssetLimit;
+          if (!plan.isPremium &&
+              assetLimit != null &&
+              items.length >= assetLimit) {
+            if (!mounted) return;
+            await showPremiumPaywall(
+              context,
+              reason: context.l10n.premiumAssetLimit,
+            );
+            return;
+          }
           await PortfolioRepository.instance.addPortfolioItem(
             PortfolioItem(
               id: '',
@@ -744,9 +761,11 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
         _isSaved = false;
       });
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('İşlem kaydedilemedi: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${context.l10n.transactionCouldNotBeSaved}: $error'),
+        ),
+      );
     }
   }
 
@@ -850,14 +869,18 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
   }
 
   String? _requiredText(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Bu alan zorunlu.';
+    if (value == null || value.trim().isEmpty) {
+      return context.l10n.requiredField;
+    }
     return null;
   }
 
   String? _requiredNumber(String? value) {
-    if (value == null || value.trim().isEmpty) return 'Bu alan zorunlu.';
+    if (value == null || value.trim().isEmpty) {
+      return context.l10n.requiredField;
+    }
     final parsed = _parseDouble(value);
-    if (parsed <= 0) return 'Geçerli bir sayı gir.';
+    if (parsed <= 0) return context.l10n.enterValidNumber;
     return null;
   }
 
@@ -959,12 +982,12 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
   Widget _buildSaveButton() {
     final isEnabled = _isFormReady && !_isSaving;
     final label = _isSaving
-        ? 'Kaydediliyor...'
+        ? context.l10n.saving
         : _isSaved
-        ? 'İşlem kaydedildi'
+        ? context.l10n.transactionSaved
         : widget.isEdit
-        ? 'Değişiklikleri Kaydet'
-        : 'Yeni İşlemi Kaydet';
+        ? context.l10n.saveChanges
+        : context.l10n.saveTransaction;
 
     return SizedBox(
       width: double.infinity,
@@ -1007,6 +1030,9 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (FirebaseAuth.instance.currentUser?.isAnonymous == true) {
+      return const DemoConversionPage(showBackButton: true);
+    }
     final keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
 
     final currencies = <String>{
@@ -1041,18 +1067,22 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
         title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(widget.isEdit ? 'İşlemi Düzenle' : 'Yeni İşlem'),
+          child: Text(
+            widget.isEdit
+                ? context.l10n.editTransaction
+                : context.l10n.newTransaction,
+          ),
         ),
         actions: [
           _HeaderShortcutButton(
-            label: 'Portföyüm',
+            label: context.l10n.myPortfolio,
             icon: Icons.account_balance_wallet_rounded,
             color: const Color(0xFF0284C7),
             onPressed: _openPortfolio,
           ),
           const SizedBox(width: 7),
           _HeaderShortcutButton(
-            label: 'Geçmiş',
+            label: context.l10n.history,
             icon: Icons.history_rounded,
             color: const Color(0xFF16A34A),
             onPressed: _openTransactionHistory,
@@ -1080,13 +1110,16 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                     SizedBox(
                       width: double.infinity,
                       child: SegmentedButton<String>(
-                        segments: const [
+                        segments: [
                           ButtonSegment(
                             value: 'Alış',
-                            label: Text('Alış'),
-                            icon: Icon(Icons.check_rounded),
+                            label: Text(context.l10n.buy),
+                            icon: const Icon(Icons.check_rounded),
                           ),
-                          ButtonSegment(value: 'Satış', label: Text('Satış')),
+                          ButtonSegment(
+                            value: 'Satış',
+                            label: Text(context.l10n.sell),
+                          ),
                         ],
                         style: _segmentStyle(context),
                         selected: {_transactionType},
@@ -1107,14 +1140,14 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                       controller: _assetSearchController,
                       decoration:
                           _fieldDecoration(
-                            labelText: 'Varlık ara',
-                            hintText: 'Örn: ASELS, USD, Altın...',
+                            labelText: context.l10n.assetSearchLabel,
+                            hintText: context.l10n.assetSearchHint,
                             prefixIcon: Icons.search_rounded,
                           ).copyWith(
                             suffixIcon: _assetSearchController.text.isEmpty
                                 ? null
                                 : IconButton(
-                                    tooltip: 'Varlığı temizle',
+                                    tooltip: context.l10n.clearAsset,
                                     onPressed: () =>
                                         _clearSelectedAsset(keepFocus: true),
                                     icon: const Icon(Icons.close_rounded),
@@ -1153,7 +1186,7 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                       controller: _quantityController,
                       focusNode: _quantityFocusNode,
                       decoration: _fieldDecoration(
-                        labelText: 'Adet / Miktar',
+                        labelText: context.l10n.quantity,
                         hintText: 'Örn: 10.000,00',
                         suffixIcon: Icons.trending_up_rounded,
                       ),
@@ -1178,7 +1211,7 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                       controller: _priceController,
                       focusNode: _priceFocusNode,
                       decoration: _fieldDecoration(
-                        labelText: 'Birim fiyat ($_currency)',
+                        labelText: '${context.l10n.unitPrice} ($_currency)',
                         hintText: 'Örn: 123,45',
                         suffixIcon: Icons.payments_outlined,
                       ),
@@ -1206,7 +1239,7 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                             key: ValueKey<String>('currency-$_currency'),
                             initialValue: _currency,
                             decoration: _fieldDecoration(
-                              labelText: 'Para birimi',
+                              labelText: context.l10n.currency,
                             ),
                             items: currencies
                                 .map(
@@ -1229,7 +1262,7 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                             onTap: _pickDate,
                             child: InputDecorator(
                               decoration: _fieldDecoration(
-                                labelText: 'İşlem tarihi',
+                                labelText: context.l10n.transactionDate,
                                 suffixIcon: Icons.calendar_today_rounded,
                               ),
                               child: FittedBox(
@@ -1253,8 +1286,8 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                     const SizedBox(height: 14),
                     Text(
                       _transactionType == 'Alış'
-                          ? 'Ödeme kaynağı'
-                          : 'Satış geliri',
+                          ? context.l10n.paymentSource
+                          : context.l10n.salesProceeds,
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -1268,8 +1301,8 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                           value: 'cash',
                           label: Text(
                             _transactionType == 'Alış'
-                                ? 'TL Nakit'
-                                : 'TL Nakde Aktar',
+                                ? context.l10n.tryCashSource
+                                : context.l10n.transferToTryCash,
                           ),
                           icon: const Icon(
                             Icons.account_balance_wallet_outlined,
@@ -1280,8 +1313,8 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                           value: 'external',
                           label: Text(
                             _transactionType == 'Alış'
-                                ? 'Dış Kaynak'
-                                : 'Portföy Dışına',
+                                ? context.l10n.externalSource
+                                : context.l10n.outsidePortfolio,
                           ),
                           icon: const Icon(Icons.open_in_new_rounded),
                         ),
@@ -1355,7 +1388,8 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    'Güncel TL nakit: ${formatCurrency(balance, 'TRY')}',
+                                    '${context.l10n.currentTryCash}: '
+                                    '${formatCurrency(balance, 'TRY')}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
@@ -1369,8 +1403,9 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                                     originalDelta != 0)
                                   Text(
                                     insufficient
-                                        ? 'Yetersiz'
-                                        : 'Sonra: ${formatCurrency(after, 'TRY')}',
+                                        ? context.l10n.insufficient
+                                        : '${context.l10n.afterTransaction}: '
+                                              '${formatCurrency(after, 'TRY')}',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w700,
@@ -1398,10 +1433,11 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                         builder: (context, snapshot) {
                           final amountTry = snapshot.data;
                           final message = _cashFlowMode != 'cash'
-                              ? 'Dış kaynak seçildi; TL nakit etkilenmez.'
+                              ? context.l10n.externalSourceNoCashImpact
                               : amountTry == null
-                              ? 'Güncel kurla TL karşılığı hesaplanıyor…'
-                              : 'TL nakitten düşecek yaklaşık tutar: ${formatCurrency(amountTry, 'TRY')}';
+                              ? context.l10n.calculatingTryEquivalent
+                              : '${context.l10n.approximateCashDeduction}: '
+                                    '${formatCurrency(amountTry, 'TRY')}';
                           return Text(
                             message,
                             style: const TextStyle(
@@ -1417,8 +1453,8 @@ class _TransactionEntryPageState extends State<TransactionEntryPage> {
                     TextFormField(
                       controller: _noteController,
                       decoration: _fieldDecoration(
-                        labelText: 'Not (isteğe bağlı)',
-                        hintText: 'Not ekleyin...',
+                        labelText: context.l10n.optionalNote,
+                        hintText: context.l10n.addNoteHint,
                       ),
                       minLines: 2,
                       maxLines: 2,
@@ -1571,10 +1607,10 @@ class _TransactionDateSheetState extends State<_TransactionDateSheet> {
               padding: const EdgeInsets.fromLTRB(20, 10, 10, 0),
               child: Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'İşlem Tarihi Seç',
-                      style: TextStyle(
+                      context.l10n.selectTransactionDate,
+                      style: const TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w400,
                         color: Color(0xFF0F172A),
@@ -1635,7 +1671,7 @@ class _TransactionDateSheetState extends State<_TransactionDateSheet> {
                 width: double.infinity,
                 child: FilledButton(
                   onPressed: () => Navigator.pop(context, _selectedDate),
-                  child: const Text('Tarihi Uygula'),
+                  child: Text(context.l10n.applyDate),
                 ),
               ),
             ),

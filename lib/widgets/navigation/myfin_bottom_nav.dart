@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-
+import '../../l10n/l10n.dart';
 import '../../screens/intelligence/intelligence_page.dart';
 import '../../screens/market/live_market_page.dart';
 import '../../screens/market/price_alert_page.dart';
@@ -59,26 +59,26 @@ class MyFinBottomNav extends StatelessWidget {
           (route) => false,
         );
       },
-      destinations: const [
+      destinations: [
         NavigationDestination(
-          icon: Icon(Icons.home_rounded),
-          label: 'Ana Sayfa',
+          icon: const Icon(Icons.home_rounded),
+          label: context.l10n.home,
         ),
         NavigationDestination(
-          icon: Icon(Icons.pie_chart_rounded),
-          label: 'Portföy',
+          icon: const Icon(Icons.pie_chart_rounded),
+          label: context.l10n.portfolio,
         ),
         NavigationDestination(
-          icon: Icon(Icons.add_circle_outline_rounded),
-          label: 'İşlem',
+          icon: const Icon(Icons.add_circle_outline_rounded),
+          label: context.l10n.transaction,
         ),
-        NavigationDestination(
+        const NavigationDestination(
           icon: Icon(Icons.auto_awesome_rounded),
           label: 'AI',
         ),
         NavigationDestination(
-          icon: Icon(Icons.settings_rounded),
-          label: 'Ayarlar',
+          icon: const Icon(Icons.settings_rounded),
+          label: context.l10n.settings,
         ),
       ],
     );
@@ -88,7 +88,7 @@ class MyFinBottomNav extends StatelessWidget {
     return showGeneralDialog<_TransactionQuickAction>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'İşlem menüsünü kapat',
+      barrierLabel: context.l10n.closeTransactionMenu,
       barrierColor: Colors.transparent,
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (dialogContext, _, _) {
@@ -169,6 +169,11 @@ class _TransactionMenuBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final menuWidth = (MediaQuery.sizeOf(context).width - 48).clamp(
+      244.0,
+      320.0,
+    );
+
     return Material(
       color: Colors.white,
       elevation: 14,
@@ -179,34 +184,34 @@ class _TransactionMenuBubble extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: SizedBox(
-        width: 244,
+        width: menuWidth,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             _TransactionMenuItem(
               icon: Icons.add_circle_outline_rounded,
-              label: 'Yeni İşlem',
+              label: context.l10n.newTransaction,
               color: const Color(0xFF0284C7),
               onTap: () => onSelected(_TransactionQuickAction.newTransaction),
             ),
             const Divider(height: 1, indent: 52, endIndent: 12),
             _TransactionMenuItem(
               icon: Icons.history_rounded,
-              label: 'İşlem Geçmişi',
+              label: context.l10n.transactionHistory,
               color: const Color(0xFF16A34A),
               onTap: () => onSelected(_TransactionQuickAction.history),
             ),
             const Divider(height: 1, indent: 52, endIndent: 12),
             _TransactionMenuItem(
               icon: Icons.notifications_active_rounded,
-              label: 'Fiyat Alarmı',
+              label: context.l10n.priceAlert,
               color: const Color(0xFF7C3AED),
               onTap: () => onSelected(_TransactionQuickAction.priceAlert),
             ),
             const Divider(height: 1, indent: 52, endIndent: 12),
             _TransactionMenuItem(
               icon: Icons.show_chart_rounded,
-              label: 'Canlı Piyasa',
+              label: context.l10n.liveMarket,
               color: const Color(0xFF0F75BD),
               onTap: () => onSelected(_TransactionQuickAction.liveMarket),
             ),
@@ -250,13 +255,17 @@ class _TransactionMenuItem extends StatelessWidget {
                 child: Icon(icon, color: color, size: 21),
               ),
               const SizedBox(width: 13),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontFamily: 'Inter',
-                  color: Color(0xFF0F172A),
-                  fontWeight: FontWeight.w400,
-                  fontSize: 14,
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'Inter',
+                    color: Color(0xFF0F172A),
+                    fontWeight: FontWeight.w400,
+                    fontSize: 14,
+                  ),
                 ),
               ),
             ],

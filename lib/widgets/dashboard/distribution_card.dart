@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../l10n/l10n.dart';
 
 class DistributionCard extends StatelessWidget {
   const DistributionCard({super.key, required this.items, this.onItemTap});
@@ -28,9 +29,9 @@ class DistributionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (items.isEmpty || total <= 0)
-            const Text(
-              'Dağılım verisi bekleniyor.',
-              style: TextStyle(
+            Text(
+              context.l10n.distributionWaiting,
+              style: const TextStyle(
                 fontFamily: 'Helvetica Neue',
                 color: Colors.black54,
                 fontWeight: FontWeight.w400,
@@ -78,13 +79,14 @@ class _DistributionRow extends StatelessWidget {
   final double total;
   final VoidCallback? onTap;
 
-  static final NumberFormat _currencyFormatter =
-      NumberFormat.decimalPatternDigits(locale: 'tr_TR', decimalDigits: 2);
-
-  static final NumberFormat _percentFormatter = NumberFormat('0.0', 'tr_TR');
-
   @override
   Widget build(BuildContext context) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final currencyFormatter = NumberFormat.decimalPatternDigits(
+      locale: locale,
+      decimalDigits: 2,
+    );
+    final percentFormatter = NumberFormat('0.0', locale);
     final ratio = total <= 0 ? 0.0 : (item.value / total).clamp(0.0, 1.0);
 
     final allocationPercent = ratio * 100;
@@ -112,7 +114,7 @@ class _DistributionRow extends StatelessWidget {
       changeText = '—';
     } else {
       final prefix = isPositive ? '+' : '';
-      changeText = '$prefix${_percentFormatter.format(changePercent)}%';
+      changeText = '$prefix${percentFormatter.format(changePercent)}%';
     }
 
     return InkWell(
@@ -150,7 +152,7 @@ class _DistributionRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  '${_currencyFormatter.format(item.value)} TL',
+                  '${currencyFormatter.format(item.value)} TL',
                   maxLines: 1,
                   style: const TextStyle(
                     fontFamily: 'Inter',
@@ -207,7 +209,7 @@ class _DistributionRow extends StatelessWidget {
                 SizedBox(
                   width: 42,
                   child: Text(
-                    '${_percentFormatter.format(allocationPercent)}%',
+                    '${percentFormatter.format(allocationPercent)}%',
                     maxLines: 1,
                     textAlign: TextAlign.right,
                     style: const TextStyle(

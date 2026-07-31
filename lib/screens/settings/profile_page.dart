@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 
 import '../../services/firestore_service.dart';
+import '../../l10n/l10n.dart';
 import '../../widgets/common/surface_card.dart';
 import '../../widgets/navigation/myfin_back_button.dart';
+import '../../widgets/navigation/myfin_bottom_nav.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -53,14 +55,14 @@ class _ProfilePageState extends State<ProfilePage> {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _message = 'Profil bilgilerin güncellendi.';
+        _message = context.l10n.profileUpdated;
         _messageIsError = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _message = 'Profil güncellenemedi. Lütfen tekrar dene.';
+        _message = context.l10n.profileUpdateFailed;
         _messageIsError = true;
       });
     }
@@ -72,7 +74,7 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Profilim'),
+        title: Text(context.l10n.myProfile),
         bottom: const ActiveProfileBar(),
       ),
       body: SafeArea(
@@ -97,16 +99,16 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    user?.email ?? 'E-posta bulunamadı',
+                    user?.email ?? context.l10n.emailNotFound,
                     style: const TextStyle(
                       color: Color(0xFF475569),
                       fontWeight: FontWeight.w400,
                     ),
                   ),
                   const SizedBox(height: 5),
-                  const Text(
-                    'Standart üyelik',
-                    style: TextStyle(
+                  Text(
+                    context.l10n.standardMembership,
+                    style: const TextStyle(
                       color: Color(0xFF008DB9),
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
@@ -122,9 +124,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Kişisel bilgiler',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.personalInformation,
+                      style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w400,
                       ),
@@ -135,18 +137,18 @@ class _ProfilePageState extends State<ProfilePage> {
                       keyboardType: TextInputType.name,
                       textCapitalization: TextCapitalization.words,
                       onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Ad soyad',
-                        prefixIcon: Icon(Icons.person_outline_rounded),
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: context.l10n.fullName,
+                        prefixIcon: const Icon(Icons.person_outline_rounded),
+                        border: const OutlineInputBorder(),
                       ),
                       validator: (value) {
                         final name = value?.trim() ?? '';
                         if (name.length < 2) {
-                          return 'Ad soyad en az 2 karakter olmalı.';
+                          return context.l10n.fullNameTooShort;
                         }
                         if (name.length > 60) {
-                          return 'Ad soyad en fazla 60 karakter olabilir.';
+                          return context.l10n.fullNameTooLong;
                         }
                         return null;
                       },
@@ -155,12 +157,11 @@ class _ProfilePageState extends State<ProfilePage> {
                     TextFormField(
                       initialValue: user?.email ?? '',
                       enabled: false,
-                      decoration: const InputDecoration(
-                        labelText: 'E-posta',
-                        prefixIcon: Icon(Icons.email_outlined),
-                        border: OutlineInputBorder(),
-                        helperText:
-                            'E-posta adresi hesap kimliğin olarak kullanılır.',
+                      decoration: InputDecoration(
+                        labelText: context.l10n.email,
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        border: const OutlineInputBorder(),
+                        helperText: context.l10n.emailIdentityDescription,
                       ),
                     ),
                     if (_message != null) ...[
@@ -199,7 +200,7 @@ class _ProfilePageState extends State<ProfilePage> {
                                 ),
                               )
                             : const Icon(Icons.check_rounded),
-                        label: const Text('Değişiklikleri Kaydet'),
+                        label: Text(context.l10n.saveChanges),
                       ),
                     ),
                   ],
@@ -209,6 +210,7 @@ class _ProfilePageState extends State<ProfilePage> {
           ],
         ),
       ),
+      bottomNavigationBar: const MyFinBottomNav(selectedIndex: 4),
     );
   }
 

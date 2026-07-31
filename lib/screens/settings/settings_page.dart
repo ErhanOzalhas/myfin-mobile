@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 
 import '../../auth/login_page.dart';
+import '../../l10n/l10n.dart';
 import '../../models/portfolio_profile.dart';
+import '../../services/app_locale_service.dart';
+import '../../services/account_service.dart';
 import '../../services/price_alert_service.dart';
 import '../../services/user_preferences_service.dart';
 import '../../services/portfolio_profile_service.dart';
+import '../../services/subscription_service.dart';
 import '../../utils/no_animation_route.dart';
 import '../../widgets/common/icon_box.dart';
 import '../../widgets/common/section_title.dart';
@@ -15,6 +19,9 @@ import '../../widgets/common/thin_divider.dart';
 import '../../widgets/navigation/myfin_back_button.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
 import '../intelligence/intelligence_page.dart';
+import '../premium/premium_page.dart';
+import 'contact_page.dart';
+import 'legal_documents_page.dart';
 import 'profile_page.dart';
 import 'portfolio_profiles_page.dart';
 
@@ -31,6 +38,7 @@ class _SettingsPageState extends State<SettingsPage> {
   String _currency = 'TRY';
   bool _loadingPreferences = true;
   bool _requestingNotifications = false;
+  bool _deletingAccount = false;
 
   @override
   void initState() {
@@ -65,11 +73,77 @@ class _SettingsPageState extends State<SettingsPage> {
       SnackBar(
         content: Text(
           allowed
-              ? 'Bildirim izni açık. Fiyat alarmları bildirim gönderebilir.'
-              : 'Bildirim izni verilmedi. İzni cihaz ayarlarından açabilirsin.',
+              ? context.l10n.notificationPermissionGranted
+              : context.l10n.notificationPermissionDenied,
         ),
       ),
     );
+  }
+
+  Future<void> _selectLanguage() async {
+    final current = AppLocaleService.instance.selectedCode;
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) {
+        final l10n = sheetContext.l10n;
+        final options = <(String, String)>[
+          ('system', l10n.systemLanguage),
+          ('tr', l10n.turkish),
+          ('en', l10n.english),
+          ('de', l10n.german),
+          ('fr', l10n.french),
+          ('es', l10n.spanish),
+        ];
+        final maxHeight = MediaQuery.sizeOf(sheetContext).height * 0.82;
+        return SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxHeight),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: Text(
+                    l10n.language,
+                    style: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                  subtitle: Text(l10n.languageDescription),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 12),
+                    itemCount: options.length,
+                    itemBuilder: (context, index) {
+                      final option = options[index];
+                      return ListTile(
+                        leading: Icon(
+                          option.$1 == current
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: option.$1 == current
+                              ? const Color(0xFF008DB9)
+                              : const Color(0xFF64748B),
+                        ),
+                        title: Text(option.$2),
+                        onTap: () => Navigator.pop(sheetContext, option.$1),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (selected == null || selected == current) return;
+    await AppLocaleService.instance.selectLanguage(selected);
   }
 
   Future<void> _sendPasswordReset() async {
@@ -78,18 +152,16 @@ class _SettingsPageState extends State<SettingsPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Şifre yenileme'),
-        content: Text(
-          '$email adresine şifre yenileme bağlantısı gönderilsin mi?',
-        ),
+        title: Text(context.l10n.passwordReset),
+        content: Text(context.l10n.sendPasswordResetQuestion(email)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Vazgeç'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Gönder'),
+            child: Text(context.l10n.send),
           ),
         ],
       ),
@@ -98,15 +170,15 @@ class _SettingsPageState extends State<SettingsPage> {
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Şifre yenileme e-postası gönderildi.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.passwordResetSent)));
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'E-posta gönderilemedi: ${error.message ?? error.code}',
+            context.l10n.emailCouldNotBeSent(error.message ?? error.code),
           ),
         ),
       );
@@ -121,12 +193,12 @@ class _SettingsPageState extends State<SettingsPage> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const ListTile(
+            ListTile(
               title: Text(
-                'Ana para birimi',
+                context.l10n.primaryCurrency,
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
               ),
-              subtitle: Text('Yeni özet ve raporlarda kullanılacak tercih.'),
+              subtitle: Text(context.l10n.primaryCurrencyDescription),
             ),
             for (final currency in const ['TRY', 'USD', 'EUR'])
               ListTile(
@@ -141,10 +213,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 title: Text(currency),
                 subtitle: Text(
                   currency == 'TRY'
-                      ? 'Türk Lirası'
+                      ? context.l10n.tryCurrency
                       : currency == 'USD'
-                      ? 'ABD Doları'
-                      : 'Euro',
+                      ? context.l10n.usdCurrency
+                      : context.l10n.eurCurrency,
                 ),
                 onTap: () => Navigator.pop(context, currency),
               ),
@@ -159,20 +231,31 @@ class _SettingsPageState extends State<SettingsPage> {
     setState(() => _currency = selected);
   }
 
+  String _languageLabel(BuildContext context) {
+    return switch (AppLocaleService.instance.selectedCode) {
+      'tr' => context.l10n.turkish,
+      'en' => context.l10n.english,
+      'de' => context.l10n.german,
+      'fr' => context.l10n.french,
+      'es' => context.l10n.spanish,
+      _ => context.l10n.systemLanguage,
+    };
+  }
+
   Future<void> _signOut() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Çıkış yapılsın mı?'),
-        content: const Text('Bu cihazdaki oturumun kapatılacak.'),
+        title: Text(context.l10n.signOutQuestion),
+        content: Text(context.l10n.signOutDescription),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Vazgeç'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Çıkış Yap'),
+            child: Text(context.l10n.signOut),
           ),
         ],
       ),
@@ -186,19 +269,43 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _deleteAccount() async {
+    if (_deletingAccount) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteAccountDialog(),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _deletingAccount = true);
+    try {
+      await AccountService().deleteCurrentAccount();
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        noAnimationRoute(builder: (_) => const LoginPage()),
+        (route) => false,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _deletingAccount = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.deleteAccountFailed)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Ayarlar'),
+        title: Text(context.l10n.settings),
         bottom: const ActiveProfileBar(),
       ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
           children: [
-            const SectionTitle(title: 'Hesap'),
+            SectionTitle(title: context.l10n.account),
             const SizedBox(height: 12),
             StreamBuilder<User?>(
               stream: FirebaseAuth.instance.userChanges(),
@@ -227,7 +334,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               Text(
                                 name?.isNotEmpty == true
                                     ? name!
-                                    : 'MyFin kullanıcısı',
+                                    : context.l10n.myFinUser,
                                 style: const TextStyle(
                                   fontSize: 17,
                                   fontWeight: FontWeight.w400,
@@ -235,16 +342,16 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                user?.email ?? 'E-posta bağlı değil',
+                                user?.email ?? context.l10n.emailNotConnected,
                                 style: const TextStyle(
                                   color: Color(0xFF64748B),
                                   fontWeight: FontWeight.w400,
                                 ),
                               ),
                               const SizedBox(height: 5),
-                              const Text(
-                                'Profili görüntüle ve düzenle',
-                                style: TextStyle(
+                              Text(
+                                context.l10n.viewAndEditProfile,
+                                style: const TextStyle(
                                   color: Color(0xFF008DB9),
                                   fontSize: 12,
                                   fontWeight: FontWeight.w400,
@@ -268,7 +375,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     stream: PortfolioProfileService.instance.watchProfiles(),
                     builder: (context, snapshot) {
                       final profiles = snapshot.data ?? const [];
-                      var activeName = 'Kişisel';
+                      var activeName = context.l10n.personal;
                       for (final profile in profiles) {
                         if (profile.id == activeId) activeName = profile.name;
                       }
@@ -276,8 +383,8 @@ class _SettingsPageState extends State<SettingsPage> {
                         padding: EdgeInsets.zero,
                         child: _SettingsRow(
                           icon: Icons.switch_account_rounded,
-                          title: 'Portföy profilleri',
-                          subtitle: 'Aktif: $activeName',
+                          title: context.l10n.portfolioProfiles,
+                          subtitle: context.l10n.activeProfile(activeName),
                           onTap: _openPortfolioProfiles,
                         ),
                       );
@@ -285,40 +392,65 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
             ),
             const SizedBox(height: 22),
-            const SectionTitle(title: 'Tercihler'),
+            SectionTitle(title: context.l10n.preferences),
             const SizedBox(height: 12),
             SurfaceCard(
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
+                  ValueListenableBuilder(
+                    valueListenable: SubscriptionService.instance.plan,
+                    builder: (context, plan, _) => _SettingsRow(
+                      icon: Icons.workspace_premium_rounded,
+                      title: context.l10n.premiumTitle,
+                      subtitle: plan.isPremium
+                          ? context.l10n.premiumActive
+                          : context.l10n.aiCreditsRemaining(
+                              plan.aiCreditsRemaining,
+                            ),
+                      onTap: () => Navigator.of(context).push(
+                        noAnimationRoute(builder: (_) => const PremiumPage()),
+                      ),
+                    ),
+                  ),
+                  const ThinDivider(),
                   _SettingsRow(
                     icon: Icons.currency_exchange_rounded,
-                    title: 'Ana para birimi',
-                    subtitle: _loadingPreferences ? 'Yükleniyor...' : _currency,
+                    title: context.l10n.primaryCurrency,
+                    subtitle: _loadingPreferences
+                        ? context.l10n.loading
+                        : _currency,
                     onTap: _loadingPreferences ? null : _selectCurrency,
                   ),
                   const ThinDivider(),
                   _SettingsRow(
+                    icon: Icons.language_rounded,
+                    title: context.l10n.language,
+                    subtitle: _languageLabel(context),
+                    onTap: _selectLanguage,
+                  ),
+                  const ThinDivider(),
+                  _SettingsRow(
                     icon: Icons.notifications_active_outlined,
-                    title: 'Bildirimler',
+                    title: context.l10n.notifications,
                     subtitle: _requestingNotifications
-                        ? 'İzin kontrol ediliyor...'
-                        : 'Fiyat alarmları için izin ver',
+                        ? context.l10n.checkingPermission
+                        : context.l10n.allowPriceAlertNotifications,
                     onTap: _requestingNotifications
                         ? null
                         : _requestNotificationPermission,
                   ),
                   const ThinDivider(),
-                  const _SettingsRow(
+                  _SettingsRow(
                     icon: Icons.palette_outlined,
-                    title: 'Görünüm',
-                    subtitle: 'Premium açık tema',
+                    title: context.l10n.appearance,
+                    subtitle: context.l10n.premiumLightTheme,
                   ),
                 ],
               ),
             ),
             const SizedBox(height: 22),
-            const SectionTitle(title: 'Güvenlik ve gizlilik'),
+            SectionTitle(title: context.l10n.securityAndPrivacy),
             const SizedBox(height: 12),
             SurfaceCard(
               padding: EdgeInsets.zero,
@@ -326,38 +458,29 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   _SettingsRow(
                     icon: Icons.lock_reset_rounded,
-                    title: 'Şifremi yenile',
-                    subtitle: 'E-postana güvenli bağlantı gönder',
+                    title: context.l10n.changePassword,
+                    subtitle: context.l10n.sendSecureLink,
                     onTap: _sendPasswordReset,
                   ),
                   const ThinDivider(),
                   _SettingsRow(
                     icon: Icons.privacy_tip_outlined,
-                    title: 'Gizlilik özeti',
-                    subtitle: 'Verilerinin nasıl kullanıldığını gör',
-                    onTap: () => showDialog<void>(
-                      context: context,
-                      builder: (context) => AlertDialog(
-                        title: const Text('Gizlilik özeti'),
-                        content: const Text(
-                          'Portföy ve işlem verilerin hesabına bağlı olarak saklanır. '
-                          'Fiyat alarmları bu cihazda tutulur. MyFin Intelligence verileri '
-                          'yalnızca talep ettiğin analizleri oluşturmak için kullanır.',
-                        ),
-                        actions: [
-                          FilledButton(
-                            onPressed: () => Navigator.pop(context),
-                            child: const Text('Tamam'),
-                          ),
-                        ],
+                    title: context.l10n.privacySummary,
+                    subtitle: context.l10n.privacySummarySubtitle,
+                    onTap: () => Navigator.of(context).push(
+                      noAnimationRoute(
+                        builder: (_) => const LegalDocumentsPage(),
                       ),
                     ),
                   ),
                   const ThinDivider(),
-                  const _SettingsRow(
+                  _SettingsRow(
                     icon: Icons.delete_forever_outlined,
-                    title: 'Hesabı sil',
-                    subtitle: 'Güvenli veri silme altyapısıyla yakında',
+                    title: context.l10n.deleteAccount,
+                    subtitle: _deletingAccount
+                        ? context.l10n.deletingAccount
+                        : context.l10n.deleteAccountSubtitle,
+                    onTap: _deletingAccount ? null : _deleteAccount,
                     destructive: true,
                   ),
                 ],
@@ -373,7 +496,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _SettingsRow(
                     icon: Icons.auto_awesome_rounded,
                     title: 'MyFin Intelligence',
-                    subtitle: 'AI analiz ve sohbet merkezi',
+                    subtitle: context.l10n.intelligenceSubtitle,
                     onTap: () => Navigator.of(context).push(
                       noAnimationRoute(
                         builder: (_) => const IntelligencePage(),
@@ -381,10 +504,19 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const ThinDivider(),
-                  const _SettingsRow(
+                  _SettingsRow(
                     icon: Icons.info_outline_rounded,
-                    title: 'Uygulama hakkında',
-                    subtitle: 'Myfin v1.0.0 / © ',
+                    title: context.l10n.aboutApp,
+                    subtitle: 'Myfin v1.0.2 / © ',
+                  ),
+                  const ThinDivider(),
+                  _SettingsRow(
+                    icon: Icons.support_agent_rounded,
+                    title: context.l10n.contactUs,
+                    subtitle: context.l10n.contactSettingsSubtitle,
+                    onTap: () => Navigator.of(context).push(
+                      noAnimationRoute(builder: (_) => const ContactPage()),
+                    ),
                   ),
                 ],
               ),
@@ -395,7 +527,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: OutlinedButton.icon(
                 onPressed: _signOut,
                 icon: const Icon(Icons.logout_rounded),
-                label: const Text('Çıkış Yap'),
+                label: Text(context.l10n.signOut),
               ),
             ),
           ],
@@ -404,6 +536,61 @@ class _SettingsPageState extends State<SettingsPage> {
       bottomNavigationBar: widget.showBottomNav
           ? const MyFinBottomNav(selectedIndex: 4)
           : null,
+    );
+  }
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog();
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(context.l10n.deleteAccountQuestion),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(context.l10n.deleteAccountWarning),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _controller,
+            textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(
+              labelText: context.l10n.deleteAccountConfirmation,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: Text(context.l10n.cancel),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFDC2626),
+          ),
+          onPressed: () => Navigator.pop(
+            context,
+            _controller.text.trim().toUpperCase() == 'SİL',
+          ),
+          child: Text(context.l10n.deleteAccount),
+        ),
+      ],
     );
   }
 }

@@ -91,16 +91,14 @@ class PortfolioValuationService {
   }
 
   String _fingerprint(List<PortfolioItem> items) {
-    final sorted = [...items]..sort((a, b) => a.id.compareTo(b.id));
+    final sorted = [...items]
+      ..sort((a, b) => _assetKey(a).compareTo(_assetKey(b)));
     final portfolioFingerprint = sorted
         .map(
           (item) => [
-            item.id,
-            item.symbol,
-            item.type,
+            _assetKey(item),
             item.quantity.toStringAsFixed(8),
             item.averagePrice.toStringAsFixed(8),
-            item.currency,
           ].join('|'),
         )
         .join('::');
@@ -113,7 +111,9 @@ class PortfolioValuationService {
     final fingerprint = _fingerprint(items);
     final cached = _valuationCache[fingerprint]?.valuation;
     if (cached != null) return cached;
-    final restored = _restorePersisted(items, fingerprint);
+    final restored =
+        _restoreCompatibleCache(items, fingerprint) ??
+        _restorePersisted(items, fingerprint);
     if (restored == null) return null;
     _valuationCache[fingerprint] = _ValuationCacheEntry(
       valuation: restored,
@@ -121,6 +121,110 @@ class PortfolioValuationService {
       hasAnyLivePrice: false,
     );
     return restored;
+  }
+
+  String _assetKey(PortfolioItem item) {
+    return [
+      item.symbol.trim().toUpperCase(),
+      item.type.trim().toLowerCase(),
+      item.currency.trim().toUpperCase(),
+    ].join('|');
+  }
+
+  String _scopePrefix(String fingerprint) {
+    final parts = fingerprint.split('::');
+    if (parts.length < 2) return fingerprint;
+    return '${parts[0]}::${parts[1]}::';
+  }
+
+  PortfolioValuation? _restoreCompatibleCache(
+    List<PortfolioItem> items,
+    String fingerprint,
+  ) {
+    if (items.isEmpty) return null;
+    final scope = _scopePrefix(fingerprint);
+    PortfolioValuation? best;
+    var bestOverlap = 0;
+
+    for (final entry in _valuationCache.entries) {
+      if (!entry.key.startsWith(scope)) continue;
+      final keys = entry.value.valuation.items
+          .map((item) => _assetKey(item.item))
+          .toSet();
+      final overlap = items
+          .where((item) => keys.contains(_assetKey(item)))
+          .length;
+      if (overlap > bestOverlap) {
+        bestOverlap = overlap;
+        best = entry.value.valuation;
+      }
+    }
+
+    if (best == null || bestOverlap == 0) return null;
+    return _adaptValuation(items, best);
+  }
+
+  PortfolioValuation _adaptValuation(
+    List<PortfolioItem> items,
+    PortfolioValuation previous,
+  ) {
+    final previousByKey = {
+      for (final valuation in previous.items)
+        _assetKey(valuation.item): valuation,
+    };
+    final restoredItems = items
+        .map((item) {
+          final old = previousByKey[_assetKey(item)];
+          if (old == null) {
+            final cost = item.currency.trim().toUpperCase() == baseCurrency
+                ? item.totalCost
+                : 0.0;
+            return PortfolioItemValuation(
+              item: item,
+              costInBaseCurrency: cost,
+              currentValueInBaseCurrency: cost,
+              profitLossInBaseCurrency: 0,
+              profitPercent: 0,
+              hasLivePrice: false,
+            );
+          }
+          final quantityRatio = old.item.quantity <= 0
+              ? 1.0
+              : item.quantity / old.item.quantity;
+          final value = old.currentValueInBaseCurrency * quantityRatio;
+          final cost = item.currency.trim().toUpperCase() == baseCurrency
+              ? item.totalCost
+              : old.costInBaseCurrency * quantityRatio;
+          final profit = value - cost;
+          return PortfolioItemValuation(
+            item: item,
+            costInBaseCurrency: cost,
+            currentValueInBaseCurrency: value,
+            profitLossInBaseCurrency: profit,
+            profitPercent: cost <= 0 ? 0 : (profit / cost) * 100,
+            hasLivePrice: false,
+          );
+        })
+        .toList(growable: false);
+    final totalCost = restoredItems.fold<double>(
+      0,
+      (sum, item) => sum + item.costInBaseCurrency,
+    );
+    final totalValue = restoredItems.fold<double>(
+      0,
+      (sum, item) => sum + item.currentValueInBaseCurrency,
+    );
+    final totalProfit = totalValue - totalCost;
+    return PortfolioValuation(
+      baseCurrency: baseCurrency,
+      items: restoredItems,
+      totalCost: totalCost,
+      totalValue: totalValue,
+      totalProfit: totalProfit,
+      profitPercent: totalCost <= 0 ? 0 : (totalProfit / totalCost) * 100,
+      updatedAt: previous.updatedAt,
+      isStale: true,
+    );
   }
 
   Future<PortfolioValuation> calculate(
@@ -182,15 +286,15 @@ class PortfolioValuationService {
 
     final fingerprint = _fingerprint(portfolioItems);
     final persisted = _restorePersisted(portfolioItems, fingerprint);
-    final persistedById = <String, PortfolioItemValuation>{
+    final persistedByKey = <String, PortfolioItemValuation>{
       for (final item in persisted?.items ?? const <PortfolioItemValuation>[])
-        item.item.id: item,
+        _assetKey(item.item): item,
     };
     var usedOfflineValue = false;
     valuations = valuations
         .map((valuation) {
           if (valuation.hasLivePrice) return valuation;
-          final previous = persistedById[valuation.item.id];
+          final previous = persistedByKey[_assetKey(valuation.item)];
           if (previous == null || previous.currentValueInBaseCurrency <= 0) {
             return valuation;
           }
@@ -256,22 +360,52 @@ class PortfolioValuationService {
         _latestCompatibleSnapshot(items, fingerprint);
     if (snapshot == null) return null;
     final itemsById = {for (final item in items) item.id: item};
+    final itemsByKey = {for (final item in items) _assetKey(item): item};
     final restoredItems = <PortfolioItemValuation>[];
     for (final stored in snapshot.items) {
-      final item = itemsById[stored.id];
+      final item =
+          itemsById[stored.id] ??
+          (stored.assetKey == null ? null : itemsByKey[stored.assetKey]);
       if (item == null) continue;
+      final quantityRatio = stored.quantity == null || stored.quantity! <= 0
+          ? 1.0
+          : item.quantity / stored.quantity!;
+      final value = stored.value * quantityRatio;
+      final cost = item.currency.trim().toUpperCase() == baseCurrency
+          ? item.totalCost
+          : stored.cost * quantityRatio;
+      final profit = value - cost;
       restoredItems.add(
         PortfolioItemValuation(
           item: item,
-          costInBaseCurrency: stored.cost,
-          currentValueInBaseCurrency: stored.value,
-          profitLossInBaseCurrency: stored.profit,
-          profitPercent: stored.percent,
+          costInBaseCurrency: cost,
+          currentValueInBaseCurrency: value,
+          profitLossInBaseCurrency: profit,
+          profitPercent: cost <= 0 ? 0 : (profit / cost) * 100,
           hasLivePrice: false,
         ),
       );
     }
-    if (restoredItems.length != items.length) return null;
+    if (restoredItems.isEmpty) return null;
+    final restoredKeys = restoredItems
+        .map((item) => _assetKey(item.item))
+        .toSet();
+    for (final item in items) {
+      if (restoredKeys.contains(_assetKey(item))) continue;
+      final cost = item.currency.trim().toUpperCase() == baseCurrency
+          ? item.totalCost
+          : 0.0;
+      restoredItems.add(
+        PortfolioItemValuation(
+          item: item,
+          costInBaseCurrency: cost,
+          currentValueInBaseCurrency: cost,
+          profitLossInBaseCurrency: 0,
+          profitPercent: 0,
+          hasLivePrice: false,
+        ),
+      );
+    }
     final totalCost = restoredItems.fold<double>(
       0,
       (sum, item) => sum + item.costInBaseCurrency,
@@ -299,23 +433,30 @@ class PortfolioValuationService {
   ) {
     if (items.isEmpty) return null;
 
-    final separatorIndex = fingerprint.indexOf('::');
-    final userPrefix = separatorIndex < 0
-        ? fingerprint
-        : fingerprint.substring(0, separatorIndex);
+    final scope = _scopePrefix(fingerprint);
     final currentIds = items.map((item) => item.id).toSet();
+    final currentKeys = items.map(_assetKey).toSet();
     _PersistedValuation? latest;
+    var bestOverlap = 0;
 
     for (final entry in _persistedValuations.entries) {
-      if (!entry.key.startsWith('$userPrefix::')) continue;
+      if (!entry.key.startsWith(scope)) continue;
 
       final snapshotIds = entry.value.items.map((item) => item.id).toSet();
-      if (snapshotIds.length != currentIds.length ||
-          !snapshotIds.containsAll(currentIds)) {
-        continue;
-      }
+      final snapshotKeys = entry.value.items
+          .map((item) => item.assetKey)
+          .whereType<String>()
+          .toSet();
+      final idOverlap = currentIds.where(snapshotIds.contains).length;
+      final keyOverlap = currentKeys.where(snapshotKeys.contains).length;
+      final overlap = idOverlap > keyOverlap ? idOverlap : keyOverlap;
+      if (overlap == 0) continue;
 
-      if (latest == null || entry.value.updatedAt.isAfter(latest.updatedAt)) {
+      if (overlap > bestOverlap ||
+          (overlap == bestOverlap &&
+              (latest == null ||
+                  entry.value.updatedAt.isAfter(latest.updatedAt)))) {
+        bestOverlap = overlap;
         latest = entry.value;
       }
     }
@@ -547,6 +688,10 @@ class _PersistedValuation {
           .map(
             (item) => _PersistedValuationItem(
               id: item.item.id,
+              symbol: item.item.symbol,
+              type: item.item.type,
+              currency: item.item.currency,
+              quantity: item.item.quantity,
               cost: item.costInBaseCurrency,
               value: item.currentValueInBaseCurrency,
               profit: item.profitLossInBaseCurrency,
@@ -581,6 +726,10 @@ class _PersistedValuation {
 
 class _PersistedValuationItem {
   final String id;
+  final String? symbol;
+  final String? type;
+  final String? currency;
+  final double? quantity;
   final double cost;
   final double value;
   final double profit;
@@ -588,17 +737,34 @@ class _PersistedValuationItem {
 
   const _PersistedValuationItem({
     required this.id,
+    this.symbol,
+    this.type,
+    this.currency,
+    this.quantity,
     required this.cost,
     required this.value,
     required this.profit,
     required this.percent,
   });
 
+  String? get assetKey {
+    if (symbol == null || type == null || currency == null) return null;
+    return [
+      symbol!.trim().toUpperCase(),
+      type!.trim().toLowerCase(),
+      currency!.trim().toUpperCase(),
+    ].join('|');
+  }
+
   static _PersistedValuationItem? fromJson(Map<String, dynamic> json) {
     final id = json['id']?.toString() ?? '';
     if (id.isEmpty) return null;
     return _PersistedValuationItem(
       id: id,
+      symbol: json['symbol']?.toString(),
+      type: json['type']?.toString(),
+      currency: json['currency']?.toString(),
+      quantity: (json['quantity'] as num?)?.toDouble(),
       cost: (json['cost'] as num?)?.toDouble() ?? 0,
       value: (json['value'] as num?)?.toDouble() ?? 0,
       profit: (json['profit'] as num?)?.toDouble() ?? 0,
@@ -608,6 +774,10 @@ class _PersistedValuationItem {
 
   Map<String, dynamic> toJson() => {
     'id': id,
+    'symbol': symbol,
+    'type': type,
+    'currency': currency,
+    'quantity': quantity,
     'cost': cost,
     'value': value,
     'profit': profit,

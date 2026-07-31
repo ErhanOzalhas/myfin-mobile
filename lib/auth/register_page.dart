@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../services/firestore_service.dart';
 
 import 'auth_widgets.dart';
@@ -33,21 +34,21 @@ class _RegisterPageState extends State<RegisterPage> {
         password.isEmpty ||
         passwordAgain.isEmpty) {
       setState(() {
-        errorMessage = 'Lütfen tüm alanları doldurun.';
+        errorMessage = context.l10n.fillAllFields;
       });
       return;
     }
 
     if (password != passwordAgain) {
       setState(() {
-        errorMessage = 'Şifreler aynı değil.';
+        errorMessage = context.l10n.passwordsDoNotMatch;
       });
       return;
     }
 
     if (password.length < 6) {
       setState(() {
-        errorMessage = 'Şifre en az 6 karakter olmalı.';
+        errorMessage = context.l10n.passwordMinLength;
       });
       return;
     }
@@ -59,8 +60,16 @@ class _RegisterPageState extends State<RegisterPage> {
     });
 
     try {
-      final credential = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(email: email, password: password);
+      final auth = FirebaseAuth.instance;
+      final currentUser = auth.currentUser;
+      final credential = currentUser?.isAnonymous == true
+          ? await currentUser!.linkWithCredential(
+              EmailAuthProvider.credential(email: email, password: password),
+            )
+          : await auth.createUserWithEmailAndPassword(
+              email: email,
+              password: password,
+            );
 
       final user = credential.user;
       if (user != null) {
@@ -80,8 +89,7 @@ class _RegisterPageState extends State<RegisterPage> {
       if (mounted) {
         setState(() {
           isRegistered = true;
-          successMessage =
-              'Hesabın oluşturuldu. $email adresine gönderdiğimiz bağlantıyla hesabını doğrula. E-posta görünmüyorsa Spam veya Gereksiz klasörünü de kontrol et.';
+          successMessage = context.l10n.accountCreated(email);
         });
       }
     } on FirebaseAuthException catch (e) {
@@ -90,7 +98,7 @@ class _RegisterPageState extends State<RegisterPage> {
       });
     } catch (_) {
       setState(() {
-        errorMessage = 'Kayıt oluşturulurken beklenmeyen bir hata oluştu.';
+        errorMessage = context.l10n.unexpectedRegisterError;
       });
     } finally {
       if (mounted) {
@@ -104,13 +112,14 @@ class _RegisterPageState extends State<RegisterPage> {
   String _authErrorMessage(FirebaseAuthException e) {
     switch (e.code) {
       case 'email-already-in-use':
-        return 'Bu email adresi zaten kayıtlı.';
+      case 'credential-already-in-use':
+        return context.l10n.emailAlreadyInUse;
       case 'invalid-email':
-        return 'Email adresi geçerli değil.';
+        return context.l10n.invalidEmail;
       case 'weak-password':
-        return 'Şifre çok zayıf.';
+        return context.l10n.weakPassword;
       default:
-        return 'Kayıt başarısız: ${e.message ?? e.code}';
+        return context.l10n.registerFailed(e.message ?? e.code);
     }
   }
 
@@ -126,8 +135,8 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'MyFin’e Katıl',
-      subtitle: 'Finansal geleceğini tek yerde yönetmeye başla',
+      title: context.l10n.joinMyFin,
+      subtitle: context.l10n.registerSubtitle,
       showBackButton: true,
       children: [
         TextField(
@@ -136,10 +145,10 @@ class _RegisterPageState extends State<RegisterPage> {
           keyboardType: TextInputType.name,
           textCapitalization: TextCapitalization.words,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Ad soyad',
-            prefixIcon: Icon(Icons.person_outline_rounded),
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: context.l10n.fullName,
+            prefixIcon: const Icon(Icons.person_outline_rounded),
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 12),
@@ -148,10 +157,10 @@ class _RegisterPageState extends State<RegisterPage> {
           enabled: !isRegistered,
           keyboardType: TextInputType.emailAddress,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Email',
-            prefixIcon: Icon(Icons.email_outlined),
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: context.l10n.email,
+            prefixIcon: const Icon(Icons.email_outlined),
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 12),
@@ -160,10 +169,10 @@ class _RegisterPageState extends State<RegisterPage> {
           enabled: !isRegistered,
           obscureText: true,
           textInputAction: TextInputAction.next,
-          decoration: const InputDecoration(
-            labelText: 'Şifre',
-            prefixIcon: Icon(Icons.lock_outline_rounded),
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: context.l10n.password,
+            prefixIcon: const Icon(Icons.lock_outline_rounded),
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 12),
@@ -172,10 +181,10 @@ class _RegisterPageState extends State<RegisterPage> {
           enabled: !isRegistered,
           obscureText: true,
           onSubmitted: (_) => isLoading ? null : register(),
-          decoration: const InputDecoration(
-            labelText: 'Şifre tekrar',
-            prefixIcon: Icon(Icons.lock_reset_rounded),
-            border: OutlineInputBorder(),
+          decoration: InputDecoration(
+            labelText: context.l10n.repeatPassword,
+            prefixIcon: const Icon(Icons.lock_reset_rounded),
+            border: const OutlineInputBorder(),
           ),
         ),
         const SizedBox(height: 14),
@@ -197,7 +206,11 @@ class _RegisterPageState extends State<RegisterPage> {
                     height: 22,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(isRegistered ? 'Giriş ekranına dön' : 'Kayıt Ol'),
+                : Text(
+                    isRegistered
+                        ? context.l10n.backToLogin
+                        : context.l10n.register,
+                  ),
           ),
         ),
       ],

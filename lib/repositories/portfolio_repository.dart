@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import '../models/portfolio_item.dart';
 import '../services/firestore_service.dart';
+import '../services/portfolio_profile_service.dart';
 import 'cash_repository.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -9,11 +12,61 @@ class PortfolioRepository {
   static final PortfolioRepository instance = PortfolioRepository._();
 
   final FirestoreService _firestore = FirestoreService.instance;
+  final StreamController<List<PortfolioItem>> _portfolioController =
+      StreamController<List<PortfolioItem>>.broadcast();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>?
+  _portfolioSubscription;
+  List<PortfolioItem>? _latestPortfolio;
+  String? _latestPortfolioProfileId;
+  Object? _latestPortfolioError;
+  StackTrace? _latestPortfolioStackTrace;
+
+  void _ensurePortfolioStreamStarted() {
+    _portfolioSubscription ??= _firestore.watchPortfolioItems().listen(
+      (snapshot) {
+        final items = snapshot.docs
+            .map(PortfolioItem.fromFirestore)
+            .toList(growable: false);
+        _latestPortfolio = items;
+        _latestPortfolioProfileId =
+            PortfolioProfileService.instance.activeProfileId.value;
+        _latestPortfolioError = null;
+        _latestPortfolioStackTrace = null;
+        _portfolioController.add(items);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _latestPortfolioError = error;
+        _latestPortfolioStackTrace = stackTrace;
+        _portfolioController.addError(error, stackTrace);
+      },
+    );
+  }
 
   Stream<List<PortfolioItem>> watchPortfolio() {
-    return _firestore.watchPortfolioItems().map(
-      (snapshot) => snapshot.docs.map(PortfolioItem.fromFirestore).toList(),
-    );
+    _ensurePortfolioStreamStarted();
+
+    // Açılış ön yükleyicisi `.first` ile ilk olayı tüketip ayrıldıktan sonra
+    // ekrana bağlanan StreamBuilder'lar da son portföyü hemen alabilmeli.
+    // Sıradan broadcast stream geçmiş olayı tekrar etmediği için ekran
+    // sonsuza kadar loading durumunda kalabiliyordu.
+    return Stream<List<PortfolioItem>>.multi((controller) {
+      final latest = _latestPortfolio;
+      final latestError = _latestPortfolioError;
+      final activeProfileId =
+          PortfolioProfileService.instance.activeProfileId.value;
+      if (latest != null && _latestPortfolioProfileId == activeProfileId) {
+        controller.add(latest);
+      } else if (latestError != null) {
+        controller.addError(latestError, _latestPortfolioStackTrace);
+      }
+
+      final subscription = _portfolioController.stream.listen(
+        controller.add,
+        onError: controller.addError,
+        onDone: controller.close,
+      );
+      controller.onCancel = subscription.cancel;
+    });
   }
 
   Future<void> addPortfolioItem(PortfolioItem item) async {
@@ -26,6 +79,16 @@ class PortfolioRepository {
 
   Future<void> deletePortfolioItem(String id) async {
     await _firestore.deletePortfolioItem(id);
+  }
+
+  Future<void> replacePortfolioItems(
+    Iterable<String> existingIds,
+    Iterable<PortfolioItem> items,
+  ) {
+    return _firestore.replacePortfolioItems(
+      existingIds,
+      items.map((item) => item.toFirestore()),
+    );
   }
 
   Future<String> addTransaction(Map<String, dynamic> data) async {

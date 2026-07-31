@@ -3,9 +3,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../models/portfolio_profile.dart';
+import '../../l10n/l10n.dart';
 import '../../services/portfolio_profile_service.dart';
 import '../../services/profile_lock_service.dart';
+import '../../services/subscription_service.dart';
+import '../../utils/premium_gate.dart';
 import '../../widgets/navigation/myfin_back_button.dart';
+import '../../widgets/navigation/myfin_bottom_nav.dart';
 
 class PortfolioProfilesPage extends StatelessWidget {
   const PortfolioProfilesPage({super.key});
@@ -26,6 +30,20 @@ class PortfolioProfilesPage extends StatelessWidget {
   };
 
   Future<void> _edit(BuildContext context, {PortfolioProfile? profile}) async {
+    if (profile == null) {
+      final profiles = await PortfolioProfileService.instance
+          .watchProfiles()
+          .first;
+      final plan = await SubscriptionService.instance.refresh(force: true);
+      if (!context.mounted) return;
+      if (!plan.isPremium && profiles.length >= plan.portfolioProfileLimit) {
+        await showPremiumPaywall(
+          context,
+          reason: context.l10n.premiumProfileLimit,
+        );
+        return;
+      }
+    }
     var profileName = profile?.name ?? '';
     var colorValue = profile?.colorValue ?? _colors[1];
     var iconKey = profile?.iconKey ?? 'person';
@@ -56,7 +74,9 @@ class PortfolioProfilesPage extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  profile == null ? 'Yeni portföy profili' : 'Profili düzenle',
+                  profile == null
+                      ? context.l10n.newPortfolioProfile
+                      : context.l10n.editProfile,
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w600,
@@ -68,14 +88,14 @@ class PortfolioProfilesPage extends StatelessWidget {
                   autofocus: true,
                   maxLength: 30,
                   onChanged: (value) => profileName = value,
-                  decoration: const InputDecoration(
-                    labelText: 'Profil adı',
-                    hintText: 'Örn. Eşimin Hesabı',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.profileName,
+                    hintText: context.l10n.profileNameExample,
+                    border: const OutlineInputBorder(),
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('İkon'),
+                Text(context.l10n.icon),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 10,
@@ -95,7 +115,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                const Text('Renk'),
+                Text(context.l10n.color),
                 const SizedBox(height: 8),
                 Wrap(
                   spacing: 12,
@@ -123,8 +143,8 @@ class PortfolioProfilesPage extends StatelessWidget {
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     secondary: const Icon(Icons.lock_outline_rounded),
-                    title: const Text('Bu profili kilitle'),
-                    subtitle: const Text('İsteğe bağlı 6 haneli PIN'),
+                    title: Text(context.l10n.lockThisProfile),
+                    subtitle: Text(context.l10n.optionalSixDigitPin),
                     value: addLock,
                     onChanged: (value) => setSheetState(() {
                       addLock = value;
@@ -139,9 +159,9 @@ class PortfolioProfilesPage extends StatelessWidget {
                       maxLength: 6,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       onChanged: (value) => pin = value,
-                      decoration: const InputDecoration(
-                        labelText: '6 haneli PIN',
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: context.l10n.sixDigitPin,
+                        border: const OutlineInputBorder(),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -152,7 +172,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                       onChanged: (value) => repeatedPin = value,
                       decoration: InputDecoration(
-                        labelText: 'PIN’i tekrar girin',
+                        labelText: context.l10n.repeatPin,
                         border: const OutlineInputBorder(),
                         errorText: pinError,
                       ),
@@ -161,7 +181,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: const Text('Face ID / Touch ID'),
-                        subtitle: const Text('Biyometriyle açmaya izin ver'),
+                        subtitle: Text(context.l10n.allowBiometricUnlock),
                         value: biometricEnabled,
                         onChanged: (value) =>
                             setSheetState(() => biometricEnabled = value),
@@ -178,8 +198,8 @@ class PortfolioProfilesPage extends StatelessWidget {
                       if (addLock && (pin.length != 6 || pin != repeatedPin)) {
                         setSheetState(() {
                           pinError = pin.length != 6
-                              ? 'PIN 6 haneli olmalıdır.'
-                              : 'PIN’ler eşleşmiyor.';
+                              ? context.l10n.pinMustBeSixDigits
+                              : context.l10n.pinsDoNotMatch;
                         });
                         return;
                       }
@@ -194,7 +214,11 @@ class PortfolioProfilesPage extends StatelessWidget {
                         ),
                       );
                     },
-                    child: Text(profile == null ? 'Profil Oluştur' : 'Kaydet'),
+                    child: Text(
+                      profile == null
+                          ? context.l10n.createProfile
+                          : context.l10n.save,
+                    ),
                   ),
                 ),
               ],
@@ -232,9 +256,9 @@ class PortfolioProfilesPage extends StatelessWidget {
       }
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Profil kaydedilemedi: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.profileSaveFailed('$error'))),
+      );
     }
   }
 
@@ -244,20 +268,17 @@ class PortfolioProfilesPage extends StatelessWidget {
       builder: (context) => AlertDialog(
         backgroundColor: Colors.white,
         surfaceTintColor: Colors.white,
-        title: Text('${profile.name} silinsin mi?'),
-        content: const Text(
-          'Bu profile ait portföy, işlemler, nakit ve geçmiş verileri silinir. '
-          'Bu işlem geri alınamaz.',
-        ),
+        title: Text(context.l10n.deleteProfileQuestion(profile.name)),
+        content: Text(context.l10n.deleteProfileWarning),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Vazgeç'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Profili Sil'),
+            child: Text(context.l10n.deleteProfile),
           ),
         ],
       ),
@@ -287,26 +308,24 @@ class PortfolioProfilesPage extends StatelessWidget {
         builder: (context) => AlertDialog(
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.white,
-          title: Text('${profile.name} profil kilidi'),
-          content: const Text(
-            'PIN’i değiştirebilir veya bu profil için kilidi kaldırabilirsiniz.',
-          ),
+          title: Text(context.l10n.profileLockTitle(profile.name)),
+          content: Text(context.l10n.profileLockDescription),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Vazgeç'),
+              child: Text(context.l10n.cancel),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, 'forgot'),
-              child: const Text('PIN’i Unuttum'),
+              child: Text(context.l10n.forgotPin),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, 'remove'),
-              child: const Text('Kilidi Kaldır'),
+              child: Text(context.l10n.removeLock),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, 'change'),
-              child: const Text('PIN’i Değiştir'),
+              child: Text(context.l10n.changePin),
             ),
           ],
         ),
@@ -322,7 +341,7 @@ class PortfolioProfilesPage extends StatelessWidget {
         await lockService.removeLock(profile.id);
         if (context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Profil kilidi kaldırıldı.')),
+            SnackBar(content: Text(context.l10n.profileLockRemoved)),
           );
         }
         return;
@@ -343,12 +362,14 @@ class PortfolioProfilesPage extends StatelessWidget {
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.white,
-          title: Text(hasLock ? 'Yeni PIN belirle' : 'Profil kilidi ekle'),
+          title: Text(
+            hasLock ? context.l10n.setNewPin : context.l10n.addProfileLock,
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                '${profile.name} için 6 haneli bir PIN belirleyin.',
+                context.l10n.setPinForProfile(profile.name),
                 style: const TextStyle(color: Color(0xFF64748B)),
               ),
               const SizedBox(height: 16),
@@ -359,9 +380,9 @@ class PortfolioProfilesPage extends StatelessWidget {
                 maxLength: 6,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (value) => firstPin = value,
-                decoration: const InputDecoration(
-                  labelText: '6 haneli PIN',
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  labelText: context.l10n.sixDigitPin,
+                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 10),
@@ -372,7 +393,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (value) => secondPin = value,
                 decoration: InputDecoration(
-                  labelText: 'PIN’i tekrar girin',
+                  labelText: context.l10n.repeatPin,
                   border: const OutlineInputBorder(),
                   errorText: validationError,
                 ),
@@ -381,7 +402,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Face ID / Touch ID'),
-                  subtitle: const Text('Biyometriyle açmaya izin ver'),
+                  subtitle: Text(context.l10n.allowBiometricUnlock),
                   value: useBiometrics,
                   onChanged: (value) =>
                       setDialogState(() => useBiometrics = value),
@@ -391,15 +412,15 @@ class PortfolioProfilesPage extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text('Vazgeç'),
+              child: Text(context.l10n.cancel),
             ),
             FilledButton(
               onPressed: () {
                 if (firstPin.length != 6 || firstPin != secondPin) {
                   setDialogState(() {
                     validationError = firstPin.length != 6
-                        ? 'PIN 6 haneli olmalıdır.'
-                        : 'PIN’ler eşleşmiyor.';
+                        ? context.l10n.pinMustBeSixDigits
+                        : context.l10n.pinsDoNotMatch;
                   });
                   return;
                 }
@@ -408,7 +429,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                   _PinSetupResult(firstPin, useBiometrics),
                 );
               },
-              child: const Text('Kilidi Kaydet'),
+              child: Text(context.l10n.saveLock),
             ),
           ],
         ),
@@ -421,9 +442,9 @@ class PortfolioProfilesPage extends StatelessWidget {
       biometricEnabled: result.biometricEnabled,
     );
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profil kilidi etkinleştirildi.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.profileLockEnabled)));
     }
   }
 
@@ -453,7 +474,7 @@ class PortfolioProfilesPage extends StatelessWidget {
         builder: (context, setDialogState) => AlertDialog(
           backgroundColor: Colors.white,
           surfaceTintColor: Colors.white,
-          title: Text('${profile.name} kilitli'),
+          title: Text(context.l10n.profileLocked(profile.name)),
           content: TextFormField(
             autofocus: true,
             keyboardType: TextInputType.number,
@@ -466,11 +487,11 @@ class PortfolioProfilesPage extends StatelessWidget {
                   context.mounted) {
                 Navigator.pop(context, 'verified');
               } else {
-                setDialogState(() => errorText = 'PIN hatalı.');
+                setDialogState(() => errorText = context.l10n.invalidPin);
               }
             },
             decoration: InputDecoration(
-              labelText: 'Profil PIN’i',
+              labelText: context.l10n.profilePin,
               border: const OutlineInputBorder(),
               errorText: errorText,
             ),
@@ -478,21 +499,21 @@ class PortfolioProfilesPage extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, 'cancel'),
-              child: const Text('Vazgeç'),
+              child: Text(context.l10n.cancel),
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, 'forgot'),
-              child: const Text('PIN’i Unuttum'),
+              child: Text(context.l10n.forgotPin),
             ),
             FilledButton(
               onPressed: () async {
                 if (await lockService.verifyPin(profile.id, pin)) {
                   if (context.mounted) Navigator.pop(context, 'verified');
                 } else {
-                  setDialogState(() => errorText = 'PIN hatalı.');
+                  setDialogState(() => errorText = context.l10n.invalidPin);
                 }
               },
-              child: const Text('Profili Aç'),
+              child: Text(context.l10n.unlockProfile),
             ),
           ],
         ),
@@ -612,7 +633,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('PIN’i Sıfırla'),
+                  : Text(context.l10n.resetPin),
             ),
           ],
         ),
@@ -634,7 +655,7 @@ class PortfolioProfilesPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Portföy Profilleri'),
+        title: Text(context.l10n.portfolioProfiles),
       ),
       body: StreamBuilder<List<PortfolioProfile>>(
         stream: service.watchProfiles(),
@@ -650,9 +671,12 @@ class PortfolioProfilesPage extends StatelessWidget {
               builder: (context, lockRevision, child) => ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
                 children: [
-                  const Text(
-                    'Her profilin portföyü, nakdi, işlemleri ve analizleri tamamen ayrıdır.',
-                    style: TextStyle(color: Color(0xFF64748B), height: 1.4),
+                  Text(
+                    context.l10n.portfolioProfilesDescription,
+                    style: const TextStyle(
+                      color: Color(0xFF64748B),
+                      height: 1.4,
+                    ),
                   ),
                   const SizedBox(height: 16),
                   for (final profile in profiles)
@@ -672,10 +696,10 @@ class PortfolioProfilesPage extends StatelessWidget {
                         title: Text(profile.name),
                         subtitle: Text(
                           profile.id == activeId
-                              ? 'Aktif profil'
+                              ? context.l10n.activeProfileStatus
                               : profile.isDefault
-                              ? 'Varsayılan profil'
-                              : 'Bağımsız portföy',
+                              ? context.l10n.defaultProfile
+                              : context.l10n.independentPortfolio,
                         ),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -715,18 +739,18 @@ class PortfolioProfilesPage extends StatelessWidget {
                                 }
                               },
                               itemBuilder: (_) => [
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'edit',
-                                  child: Text('Düzenle'),
+                                  child: Text(context.l10n.edit),
                                 ),
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'lock',
-                                  child: Text('Profil Kilidi'),
+                                  child: Text(context.l10n.profileLock),
                                 ),
                                 if (!profile.isDefault)
-                                  const PopupMenuItem(
+                                  PopupMenuItem(
                                     value: 'delete',
-                                    child: Text('Sil'),
+                                    child: Text(context.l10n.delete),
                                   ),
                               ],
                             ),
@@ -747,7 +771,7 @@ class PortfolioProfilesPage extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: () => _edit(context),
                     icon: const Icon(Icons.add_rounded),
-                    label: const Text('Yeni Profil Oluştur'),
+                    label: Text(context.l10n.createNewProfile),
                     style: OutlinedButton.styleFrom(
                       backgroundColor: Colors.white,
                     ),
@@ -758,6 +782,7 @@ class PortfolioProfilesPage extends StatelessWidget {
           );
         },
       ),
+      bottomNavigationBar: const MyFinBottomNav(selectedIndex: 4),
     );
   }
 }

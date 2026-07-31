@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
+import '../../l10n/ai_text_localizer.dart';
 import '../../models/portfolio_item.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/ai/ai_advisor_service.dart';
@@ -30,11 +32,11 @@ class IntelligencePage extends StatelessWidget {
 
   const IntelligencePage({super.key, this.showBottomNav = true});
 
-  String _statusForScore(int score) {
-    if (score >= 80) return 'Güçlü';
-    if (score >= 60) return 'Dengeli';
-    if (score > 0) return 'Dikkat Gerekli';
-    return 'Veri Yok';
+  String _statusForScore(BuildContext context, int score) {
+    if (score >= 80) return context.l10n.strong;
+    if (score >= 60) return context.l10n.balanced;
+    if (score > 0) return context.l10n.attentionRequired;
+    return context.l10n.noData;
   }
 
   @override
@@ -47,24 +49,31 @@ class IntelligencePage extends StatelessWidget {
       ),
       body: StreamBuilder<CashBalanceSnapshot>(
         stream: CashRepository.instance.watchBalance(),
-        initialData: CashBalanceSnapshot.empty,
         builder: (context, cashSnapshot) {
-          final cashBalance = cashSnapshot.data?.balance ?? 0;
+          if (!cashSnapshot.hasData) {
+            return const _IntelligenceLoadingView();
+          }
+          final cashBalance = cashSnapshot.data!.balance;
           return StreamBuilder<List<PortfolioItem>>(
             stream: PortfolioRepository.instance.watchPortfolio(),
             builder: (context, snapshot) {
-              final items = snapshot.data ?? <PortfolioItem>[];
+              if (!snapshot.hasData) {
+                return const _IntelligenceLoadingView();
+              }
+              final items = snapshot.data!;
               return FutureBuilder<PortfolioValuation>(
                 initialData: PortfolioValuationService.instance.peek(items),
                 future: PortfolioValuationService.instance.calculate(items),
                 builder: (context, valuationSnapshot) {
-                  final valuation = valuationSnapshot.data;
-                  final scoreResult = valuation == null
-                      ? null
-                      : const PortfolioScoreServiceV2().calculateFromValuation(
-                          valuation,
-                          cashBalance: cashBalance,
-                        );
+                  if (!valuationSnapshot.hasData) {
+                    return const _IntelligenceLoadingView();
+                  }
+                  final valuation = valuationSnapshot.data!;
+                  final scoreResult = const PortfolioScoreServiceV2()
+                      .calculateFromValuation(
+                        valuation,
+                        cashBalance: cashBalance,
+                      );
                   final analysis = PortfolioAnalyzer.analyze(
                     items,
                     scoreResult: scoreResult,
@@ -90,6 +99,13 @@ class IntelligencePage extends StatelessWidget {
                       .toList();
                   final advisorRecommendations = const AIAdvisorService()
                       .generate(analysis);
+                  final localizedTimelineEvents = timelineEvents
+                      .map((event) => AiTextLocalizer.timeline(context, event))
+                      .toList();
+                  final localizedRecommendations = AiTextLocalizer.texts(
+                    context,
+                    [...advisorRecommendations, ...recommendations],
+                  );
 
                   return SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
@@ -97,8 +113,11 @@ class IntelligencePage extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         IntelligenceScoreCard(
-                          score: analysis.aiScore,
-                          status: _statusForScore(analysis.aiScore),
+                          score: scoreResult.overallScore,
+                          status: _statusForScore(
+                            context,
+                            scoreResult.overallScore,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         Container(
@@ -173,13 +192,13 @@ class IntelligencePage extends StatelessWidget {
                                       children: [
                                         const _PulsingAiGlowIcon(),
                                         const SizedBox(width: 14),
-                                        const Expanded(
+                                        Expanded(
                                           child: Column(
                                             crossAxisAlignment:
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'MyFin AI’ye Sor',
+                                                context.l10n.askMyFinAi,
                                                 style: TextStyle(
                                                   color: Colors.white,
                                                   fontSize: 14,
@@ -188,7 +207,9 @@ class IntelligencePage extends StatelessWidget {
                                               ),
                                               SizedBox(height: 2),
                                               Text(
-                                                'Portföyünü birlikte değerlendirelim',
+                                                context
+                                                    .l10n
+                                                    .reviewPortfolioTogether,
                                                 style: TextStyle(
                                                   color: Colors.white70,
                                                   fontSize: 12,
@@ -227,10 +248,7 @@ class IntelligencePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 16),
                         IntelligenceRecommendationCard(
-                          recommendations: [
-                            ...advisorRecommendations,
-                            ...recommendations,
-                          ],
+                          recommendations: localizedRecommendations,
                         ),
                         const SizedBox(height: 16),
                         FutureBuilder<MarketMoodResult>(
@@ -247,13 +265,27 @@ class IntelligencePage extends StatelessWidget {
                         ),
                         const SizedBox(height: 16),
                         IntelligenceAIDecisionCard(
-                          strengths: analysis.strengths,
-                          warnings: analysis.warnings,
-                          riskLevel: analysis.riskLevel,
-                          investmentStyle: analysis.investmentStyle,
+                          strengths: AiTextLocalizer.texts(
+                            context,
+                            analysis.strengths,
+                          ),
+                          warnings: AiTextLocalizer.texts(
+                            context,
+                            analysis.warnings,
+                          ),
+                          riskLevel: AiTextLocalizer.text(
+                            context,
+                            analysis.riskLevel,
+                          ),
+                          investmentStyle: AiTextLocalizer.text(
+                            context,
+                            analysis.investmentStyle,
+                          ),
                         ),
                         const SizedBox(height: 16),
-                        IntelligenceTimelineCard(events: timelineEvents),
+                        IntelligenceTimelineCard(
+                          events: localizedTimelineEvents,
+                        ),
                       ],
                     ),
                   );
@@ -267,6 +299,15 @@ class IntelligencePage extends StatelessWidget {
           ? const MyFinBottomNav(selectedIndex: 3)
           : null,
     );
+  }
+}
+
+class _IntelligenceLoadingView extends StatelessWidget {
+  const _IntelligenceLoadingView();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Center(child: CircularProgressIndicator());
   }
 }
 
@@ -327,12 +368,12 @@ class _DistributionBalanceCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 13),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Dağılım Dengesi',
+                      context.l10n.distributionBalance,
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -341,7 +382,7 @@ class _DistributionBalanceCard extends StatelessWidget {
                     ),
                     SizedBox(height: 3),
                     Text(
-                      'Portföyünü dengelemek için MyFin AI’ye sor',
+                      context.l10n.askAiToBalancePortfolio,
                       style: TextStyle(
                         fontSize: 11,
                         height: 1.3,
@@ -355,14 +396,14 @@ class _DistributionBalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           _BalanceQuestion(
-            label: 'Yoğunluğu nasıl azaltabilirim?',
+            label: context.l10n.reduceConcentrationQuestion,
             onTap: () => onQuestion(
               'Portföyümdeki yoğunlaşmayı analiz et. Yoğunluğu azaltmak için mevcut dağılımıma uygun, uygulanabilir adımları sırala.',
             ),
           ),
           const SizedBox(height: 8),
           _BalanceQuestion(
-            label: 'Daha dengeli dağılım nasıl olur?',
+            label: context.l10n.balancedDistributionQuestion,
             onTap: () => onQuestion(
               'Portföyüm için daha dengeli bir varlık dağılımı nasıl olabilir? Mevcut ağırlıkları dikkate alarak hangi alanların artırılıp azaltılabileceğini açıkla.',
             ),

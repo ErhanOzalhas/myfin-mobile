@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import 'auth_widgets.dart';
 
 class ForgotPasswordPage extends StatefulWidget {
@@ -34,7 +35,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     final email = _emailController.text.trim();
     if (email.isEmpty || !email.contains('@')) {
       setState(() {
-        _error = 'Geçerli bir e-posta adresi yaz.';
+        _error = context.l10n.enterValidEmail;
         _success = null;
       });
       return;
@@ -49,16 +50,15 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
       if (!mounted) return;
       setState(() {
         _sending = false;
-        _success =
-            'Şifre yenileme bağlantısı gönderildi. Gelen kutunu ve spam klasörünü kontrol et.';
+        _success = context.l10n.resetLinkSent;
       });
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
       setState(() {
         _sending = false;
         _error = error.code == 'too-many-requests'
-            ? 'Çok fazla istek gönderildi. Biraz bekleyip tekrar dene.'
-            : 'Bağlantı gönderilemedi. E-posta adresini kontrol et.';
+            ? context.l10n.tooManyRequests
+            : context.l10n.resetLinkFailed;
       });
     }
   }
@@ -66,8 +66,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   @override
   Widget build(BuildContext context) {
     return AuthScaffold(
-      title: 'Şifreni Yenile',
-      subtitle: 'Hesabına yeniden erişmen için bağlantı gönderelim',
+      title: context.l10n.resetYourPassword,
+      subtitle: context.l10n.resetPasswordSubtitle,
       showBackButton: true,
       children: [
         const Icon(
@@ -85,9 +85,9 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
             color: Colors.white,
             fontWeight: FontWeight.w400,
           ),
-          decoration: const InputDecoration(
-            labelText: 'E-posta',
-            prefixIcon: Icon(Icons.email_outlined),
+          decoration: InputDecoration(
+            labelText: context.l10n.email,
+            prefixIcon: const Icon(Icons.email_outlined),
           ),
         ),
         if (_error != null) ...[
@@ -111,14 +111,14 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.send_rounded),
-            label: const Text('Yenileme Bağlantısı Gönder'),
+            label: Text(context.l10n.sendResetLink),
           ),
         ),
         const SizedBox(height: 8),
         TextButton.icon(
           onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.arrow_back_rounded, size: 18),
-          label: const Text('Giriş ekranına dön'),
+          label: Text(context.l10n.backToLogin),
         ),
       ],
     );

@@ -9,8 +9,8 @@ class PortfolioSnapshotRepository {
 
   final FirestoreService _firestore = FirestoreService.instance;
 
-  Future<void> upsert(PortfolioSnapshot snapshot) {
-    return _firestore.upsertPortfolioSnapshot(
+  Future<bool> createIfAbsent(PortfolioSnapshot snapshot) {
+    return _firestore.createPortfolioSnapshotIfAbsent(
       snapshot.dateKey,
       snapshot.toFirestore(),
     );

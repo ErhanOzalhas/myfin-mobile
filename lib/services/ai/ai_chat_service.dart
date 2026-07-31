@@ -3,6 +3,7 @@ import 'package:myfin_mobile/services/ai/ai_orchestrator.dart';
 import 'package:myfin_mobile/services/ai/ai_service.dart';
 import 'package:myfin_mobile/services/ai/portfolio_analysis.dart';
 import 'package:myfin_mobile/services/ai/portfolio_ai_context_service.dart';
+import 'package:myfin_mobile/services/ai/portfolio_history_context_service.dart';
 import 'package:myfin_mobile/services/portfolio_valuation_service.dart';
 import 'package:myfin_mobile/repositories/cash_repository.dart';
 
@@ -16,10 +17,14 @@ class AIChatService {
     AIProvider? provider,
     AIService? service,
     AIOrchestrator? orchestrator,
+    PortfolioHistoryContextService? historyContextService,
   }) : _orchestrator =
-           orchestrator ?? AIOrchestrator(service: service, provider: provider);
+           orchestrator ?? AIOrchestrator(service: service, provider: provider),
+       _historyContextService =
+           historyContextService ?? const PortfolioHistoryContextService();
 
   final AIOrchestrator _orchestrator;
+  final PortfolioHistoryContextService _historyContextService;
   final AIContextBuilder _contextBuilder = const AIContextBuilder();
   final PortfolioAIContextService _portfolioContextService =
       const PortfolioAIContextService();
@@ -29,11 +34,18 @@ class AIChatService {
     PortfolioValuation? valuation,
     required String question,
   }) async {
+    final historicalFacts = valuation == null
+        ? ''
+        : await _historyContextService.buildHistoricalFacts(
+            valuation: valuation,
+            question: question,
+          );
     final AIResponse response = await _orchestrator.ask(
       message: _buildMessage(
         analysis: analysis,
         valuation: valuation,
         question: question,
+        historicalFacts: historicalFacts,
       ),
       portfolioInput: valuation == null
           ? null
@@ -59,12 +71,19 @@ class AIChatService {
     required PortfolioAnalysis analysis,
     PortfolioValuation? valuation,
     required String question,
-  }) {
-    return _orchestrator.askStream(
+  }) async* {
+    final historicalFacts = valuation == null
+        ? ''
+        : await _historyContextService.buildHistoricalFacts(
+            valuation: valuation,
+            question: question,
+          );
+    yield* _orchestrator.askStream(
       message: _buildMessage(
         analysis: analysis,
         valuation: valuation,
         question: question,
+        historicalFacts: historicalFacts,
       ),
       portfolioInput: valuation == null
           ? null
@@ -83,6 +102,7 @@ class AIChatService {
     required PortfolioAnalysis analysis,
     PortfolioValuation? valuation,
     required String question,
+    required String historicalFacts,
   }) {
     final String context = _contextBuilder.build(analysis).trim();
     final String valuationContext = valuation == null
@@ -97,11 +117,19 @@ class AIChatService {
     final String chartDirective = _needsChart(question)
         ? '=== NATIVE_CHART_ENABLED ===\nUygulama grafiği gerçek portföy verisinden yerel olarak çizecek. Yanıtta kod bloğu, ASCII çubuk, metin tabanlı grafik veya grafik tablosu üretme; yalnızca grafiği açıklayan kısa yorumu ver.'
         : '';
+    final String historyContext = historicalFacts.trim().isEmpty
+        ? ''
+        : '''
+=== LOCKED PORTFOLIO HISTORY ===
+$historicalFacts
+''';
 
     return '''
 $context
 
 $valuationContext
+
+$historyContext
 
 $searchDirective
 

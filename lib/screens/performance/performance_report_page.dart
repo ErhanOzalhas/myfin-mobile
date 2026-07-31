@@ -3,14 +3,18 @@ import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
 import '../../models/dashboard_summary.dart';
+import '../../l10n/ai_text_localizer.dart';
+import '../../l10n/l10n.dart';
 import '../../models/portfolio_item.dart';
 import '../../models/portfolio_performance.dart';
 import '../../repositories/dashboard_repository.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/portfolio_performance_service.dart';
 import '../../services/report_export_service.dart';
+import '../../services/subscription_service.dart';
+import '../../utils/premium_gate.dart';
 import '../../widgets/common/report_row.dart';
-import '../../widgets/common/section_title.dart';
+import '../../widgets/common/myfin_date_range_sheet.dart';
 import '../../widgets/common/surface_card.dart';
 import '../../widgets/dashboard/weekly_performance_card.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
@@ -23,18 +27,23 @@ class PerformanceReportPage extends StatefulWidget {
   State<PerformanceReportPage> createState() => _PerformanceReportPageState();
 }
 
+enum _PerformanceRange { today, threeDays, sevenDays, oneMonth, custom }
+
 class _PerformanceReportPageState extends State<PerformanceReportPage> {
-  String _range = '7 Gün';
+  _PerformanceRange _range = _PerformanceRange.sevenDays;
   DateTimeRange? _customRange;
   PortfolioPerformance? _lastPerformance;
 
-  static const List<String> _ranges = [
-    'Bugün',
-    '3 Gün',
-    '7 Gün',
-    '1 Ay',
-    'Özel',
-  ];
+  static const List<_PerformanceRange> _ranges = _PerformanceRange.values;
+
+  String _rangeLabel(BuildContext context, _PerformanceRange range) =>
+      switch (range) {
+        _PerformanceRange.today => context.l10n.today,
+        _PerformanceRange.threeDays => context.l10n.threeDays,
+        _PerformanceRange.sevenDays => context.l10n.sevenDayRange,
+        _PerformanceRange.oneMonth => context.l10n.oneMonthRange,
+        _PerformanceRange.custom => context.l10n.custom,
+      };
 
   Future<DashboardSummary> _loadDashboardSummary(List<PortfolioItem> items) {
     return DashboardRepository.instance.calculate(items);
@@ -60,11 +69,13 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
 
   DateTimeRange _selectedDateRange() {
     final end = DateTime.now();
-    if (_range == 'Özel' && _customRange != null) return _customRange!;
+    if (_range == _PerformanceRange.custom && _customRange != null) {
+      return _customRange!;
+    }
     final days = switch (_range) {
-      'Bugün' => 1,
-      '3 Gün' => 3,
-      '1 Ay' => 30,
+      _PerformanceRange.today => 1,
+      _PerformanceRange.threeDays => 3,
+      _PerformanceRange.oneMonth => 30,
       _ => 7,
     };
     return DateTimeRange(
@@ -77,24 +88,27 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
     );
   }
 
-  Future<void> _selectRange(String range) async {
-    if (range != 'Özel') {
+  Future<void> _selectRange(_PerformanceRange range) async {
+    if (range != _PerformanceRange.custom) {
       setState(() => _range = range);
       return;
     }
     final now = DateTime.now();
-    final selected = await showDateRangePicker(
+    final selected = await showModalBottomSheet<DateTimeRange>(
       context: context,
-      firstDate: DateTime(now.year - 5),
-      lastDate: now,
-      initialDateRange:
-          _customRange ??
-          DateTimeRange(
-            start: now.subtract(const Duration(days: 29)),
-            end: now,
-          ),
-      helpText: 'Performans tarih aralığı',
-      saveText: 'Uygula',
+      isScrollControlled: true,
+      barrierColor: Colors.black.withValues(alpha: .62),
+      backgroundColor: Colors.transparent,
+      builder: (_) => MyFinDateRangeSheet(
+        initialRange:
+            _customRange ??
+            DateTimeRange(
+              start: now.subtract(const Duration(days: 29)),
+              end: now,
+            ),
+        firstDate: DateTime(now.year - 5),
+        lastDate: now,
+      ),
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -104,13 +118,20 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
   }
 
   Future<void> _exportReport(ReportFileType type) async {
+    final plan = await SubscriptionService.instance.refresh(force: true);
+    if (!mounted) return;
+    if (!plan.isPremium) {
+      await showPremiumPaywall(
+        context,
+        reason: context.l10n.premiumReportRequired,
+      );
+      return;
+    }
     final performance = _lastPerformance;
     if (performance == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Rapor için performans verisi bekleniyor.'),
-        ),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.reportDataWaiting)));
       return;
     }
     final box = context.findRenderObject() as RenderBox?;
@@ -120,15 +141,15 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
     try {
       await ReportExportService.instance.sharePerformance(
         performance: performance,
-        rangeLabel: _range,
+        rangeLabel: _rangeLabel(context, _range),
         type: type,
         shareOrigin: origin,
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Rapor oluşturulamadı: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(context.l10n.reportCreateFailed('$error'))),
+      );
     }
   }
 
@@ -137,17 +158,17 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const FittedBox(
+        title: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text('Performans Raporu'),
+          child: Text(context.l10n.performanceReport),
         ),
         centerTitle: false,
         actions: [
           PopupMenuButton<ReportFileType>(
-            tooltip: 'Rapor oluştur',
+            tooltip: context.l10n.reportCreate,
             onSelected: _exportReport,
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: ReportFileType.pdf,
                 child: Row(
@@ -156,8 +177,8 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
                       Icons.picture_as_pdf_rounded,
                       color: Color(0xFFDC2626),
                     ),
-                    SizedBox(width: 12),
-                    Text('PDF Raporu'),
+                    const SizedBox(width: 12),
+                    Text(context.l10n.pdfReport),
                   ],
                 ),
               ),
@@ -165,36 +186,39 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
                 value: ReportFileType.excel,
                 child: Row(
                   children: [
-                    Icon(Icons.table_chart_rounded, color: Color(0xFF16A34A)),
-                    SizedBox(width: 12),
-                    Text('Excel Raporu'),
+                    const Icon(
+                      Icons.table_chart_rounded,
+                      color: Color(0xFF16A34A),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(context.l10n.excelReport),
                   ],
                 ),
               ),
             ],
-            child: const Padding(
-              padding: EdgeInsets.only(left: 6, right: 12),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 6, right: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'Rapor oluştur',
-                    style: TextStyle(
+                    context.l10n.reportCreate,
+                    style: const TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
                       color: Color(0xFF087EA4),
                     ),
                   ),
-                  SizedBox(width: 1),
-                  Icon(
+                  const SizedBox(width: 1),
+                  const Icon(
                     Icons.chevron_right_rounded,
                     size: 17,
                     color: Color(0xFF087EA4),
                   ),
-                  SizedBox(width: 5),
-                  Icon(Icons.ios_share_rounded),
+                  const SizedBox(width: 5),
+                  const Icon(Icons.ios_share_rounded),
                 ],
               ),
             ),
@@ -237,7 +261,7 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
                               return Padding(
                                 padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
-                                  label: Text(range),
+                                  label: Text(_rangeLabel(context, range)),
                                   selected: range == _range,
                                   showCheckmark: false,
                                   selectedColor: const Color(0xFF0F73C5),
@@ -256,10 +280,12 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
                         ),
                         const SizedBox(height: 14),
                         WeeklyPerformanceCard(
-                          title: '$_range performansı',
+                          title: context.l10n.rangePerformance(
+                            _rangeLabel(context, _range),
+                          ),
                           subtitle: hasHistory
-                              ? 'Gerçek günlük portföy kapanışları.'
-                              : 'Performans geçmişi oluşturuluyor.',
+                              ? context.l10n.actualDailyPortfolioCloses
+                              : context.l10n.performanceHistoryBuilding,
                           changeText: formatPercent(
                             performance?.totalReturnPercent ?? 0,
                           ),
@@ -271,9 +297,18 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
                               const [],
                           isPositive: isPositive,
                           color: color,
-                          momentumLabel:
-                              performance?.momentumLabel ?? 'Bekleniyor',
-                          riskLabel: performance?.riskLabel ?? 'Bekleniyor',
+                          momentumLabel: performance == null
+                              ? context.l10n.waiting
+                              : AiTextLocalizer.text(
+                                  context,
+                                  performance.momentumLabel,
+                                ),
+                          riskLabel: performance == null
+                              ? context.l10n.waiting
+                              : AiTextLocalizer.text(
+                                  context,
+                                  performance.riskLabel,
+                                ),
                           riskColor: _riskColor(performance),
                           dailyLabel: formatPercent(
                             performance?.averageDailyReturnPercent ?? 0,
@@ -285,28 +320,28 @@ class _PerformanceReportPageState extends State<PerformanceReportPage> {
                           child: Column(
                             children: [
                               ReportRow(
-                                label: 'Toplam Portföy',
+                                label: context.l10n.totalPortfolio,
                                 value: formatCurrency(summary.currentValue),
                               ),
                               ReportRow(
-                                label: 'Toplam Kâr / Zarar',
+                                label: context.l10n.totalProfitLoss,
                                 value:
                                     '${summary.profitLoss >= 0 ? '+' : ''}${formatCurrency(summary.profitLoss)}',
                               ),
                               ReportRow(
-                                label: 'Getiri Oranı',
+                                label: context.l10n.returnRate,
                                 value: formatPercent(
                                   performance?.totalReturnPercent ?? 0,
                                 ),
                               ),
                               ReportRow(
-                                label: 'Net Sermaye Hareketi',
+                                label: context.l10n.netCapitalMovement,
                                 value: formatCurrency(
                                   performance?.netContribution ?? 0,
                                 ),
                               ),
                               ReportRow(
-                                label: 'İzlenen Varlık',
+                                label: context.l10n.trackedAssets,
                                 value: '${items.length}',
                               ),
                             ],

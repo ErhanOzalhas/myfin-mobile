@@ -1,12 +1,8 @@
-
-
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 
 class PortfolioList extends StatelessWidget {
-  const PortfolioList({
-    super.key,
-    required this.items,
-  });
+  const PortfolioList({super.key, required this.items});
 
   final List<PortfolioRowData> items;
 
@@ -25,16 +21,17 @@ class PortfolioList extends StatelessWidget {
         ],
       ),
       child: items.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('Portföy boş.')),
+          ? Padding(
+              padding: const EdgeInsets.all(24),
+              child: Center(child: Text(context.l10n.portfolioEmpty)),
             )
           : ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: items.length,
               separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (context, index) => _PortfolioRow(item: items[index]),
+              itemBuilder: (context, index) =>
+                  _PortfolioRow(item: items[index]),
             ),
     );
   }
@@ -63,13 +60,18 @@ class _PortfolioRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = item.positive ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
+    final color = item.positive
+        ? const Color(0xFF16A34A)
+        : const Color(0xFFDC2626);
 
     return ListTile(
       leading: CircleAvatar(
         child: Text(item.title.characters.first.toUpperCase()),
       ),
-      title: Text(item.title, style: const TextStyle(fontWeight: FontWeight.w400)),
+      title: Text(
+        item.title,
+        style: const TextStyle(fontWeight: FontWeight.w400),
+      ),
       subtitle: Text(item.subtitle),
       trailing: Column(
         mainAxisAlignment: MainAxisAlignment.center,

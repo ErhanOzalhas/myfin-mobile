@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="index,follow" />
+    <meta
+      name="description"
+      content="MyFin — yatırımlarınızı tek yerde takip edin, portföyünüzü daha iyi anlayın."
+    />
+    <title>MyFin</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --navy: #07162e;
+        --text: #52657a;
+        --teal: #087fa4;
+        --cyan: #03a4c7;
+        --paper: #f7fafc;
+        --white: #ffffff;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--navy);
+        background:
+          radial-gradient(circle at 90% 10%, rgba(3, 164, 199, .14), transparent 34rem),
+          linear-gradient(150deg, #fbfdff, var(--paper));
+      }
+      main {
+        width: min(1080px, calc(100% - 40px));
+        margin: 0 auto;
+        padding: 28px 0 72px;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 88px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 22px;
+        font-weight: 750;
+      }
+      .mark {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        border-radius: 13px;
+        color: white;
+        background: linear-gradient(145deg, #073756, #0aa1c5);
+      }
+      a { color: var(--teal); text-decoration: none; }
+      .hero { max-width: 760px; }
+      .eyebrow {
+        color: var(--teal);
+        font-size: 14px;
+        font-weight: 750;
+        letter-spacing: .12em;
+      }
+      h1 {
+        max-width: 720px;
+        margin: 18px 0 22px;
+        font-size: clamp(48px, 8vw, 88px);
+        line-height: .98;
+        letter-spacing: -.055em;
+      }
+      p {
+        color: var(--text);
+        font-size: 20px;
+        line-height: 1.65;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 32px;
+      }
+      .button {
+        display: inline-flex;
+        min-height: 52px;
+        align-items: center;
+        padding: 0 22px;
+        border-radius: 16px;
+        color: white;
+        font-weight: 700;
+        background: linear-gradient(135deg, #063653, #079cc0);
+        box-shadow: 0 16px 32px rgba(7, 64, 91, .18);
+      }
+      .button.secondary {
+        color: var(--navy);
+        background: var(--white);
+        box-shadow: inset 0 0 0 1px #d8e3ea;
+      }
+      footer {
+        margin-top: 120px;
+        color: #718096;
+        font-size: 14px;
+      }
+      @media (max-width: 640px) {
+        nav { margin-bottom: 64px; }
+        p { font-size: 18px; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a class="brand" href="/" aria-label="MyFin ana sayfa">
+          <span class="mark">↗</span>
+          <span>MyFin</span>
+        </a>
+        <a href="/support">Destek</a>
+      </nav>
+      <section class="hero">
+        <div class="eyebrow">AKILLI YATIRIM TAKİBİ</div>
+        <h1>Yatırımların.<br />Tek bir yerde.</h1>
+        <p>
+          Portföyünü takip et, performansını anla ve MyFin Intelligence ile
+          rakamların ötesindeki görünümü keşfet.
+        </p>
+        <div class="actions">
+          <a class="button" href="/support">MyFin Destek</a>
+        </div>
+      </section>
+      <footer>© 2026 MyFin. Tüm hakları saklıdır.</footer>
+    </main>
+  </body>
+</html>

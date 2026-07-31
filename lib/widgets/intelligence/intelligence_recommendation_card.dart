@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
+
 class IntelligenceRecommendationCard extends StatelessWidget {
   final List<String> recommendations;
 
@@ -27,13 +29,13 @@ class IntelligenceRecommendationCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'AI Recommendations',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
+          Text(
+            context.l10n.aiRecommendations,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
           ),
           const SizedBox(height: 12),
           if (recommendations.isEmpty)
-            const Text('No recommendations.')
+            Text(context.l10n.noRecommendations)
           else
             ...recommendations.map(
               (r) => Padding(

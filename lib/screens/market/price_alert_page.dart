@@ -4,13 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:flutter/services.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/price_alert.dart';
 import '../../services/market/market_service.dart';
 import '../../services/market/registry/asset_info.dart';
 import '../../services/market/search/coingecko_coin_index.dart';
 import '../../services/market/search/unified_asset_search_service.dart';
 import '../../services/price_alert_service.dart';
+import '../../services/subscription_service.dart';
 import '../../utils/myfin_formatters.dart';
+import '../../utils/premium_gate.dart';
 import '../../widgets/common/surface_card.dart';
 import '../../widgets/navigation/myfin_back_button.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
@@ -52,6 +55,12 @@ class _PriceAlertPageState extends State<PriceAlertPage> {
   }
 
   Future<void> _addAlert() async {
+    final plan = await SubscriptionService.instance.refresh(force: true);
+    if (!mounted) return;
+    if (!plan.isPremium && _alerts.length >= plan.priceAlertLimit) {
+      await showPremiumPaywall(context, reason: context.l10n.premiumAlertLimit);
+      return;
+    }
     final created = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -71,16 +80,18 @@ class _PriceAlertPageState extends State<PriceAlertPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Alarm silinsin mi?'),
-        content: Text('${alert.symbol} fiyat alarmı kaldırılacak.'),
+        title: Text(context.l10n.deleteAlertQuestion),
+        content: Text(
+          '${alert.symbol}: ${context.l10n.deleteAlertDescription}',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Vazgeç'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Sil'),
+            child: Text(context.l10n.delete),
           ),
         ],
       ),
@@ -96,10 +107,10 @@ class _PriceAlertPageState extends State<PriceAlertPage> {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Fiyat Alarmları'),
+        title: Text(context.l10n.priceAlerts),
         actions: [
           IconButton(
-            tooltip: 'Fiyatları şimdi kontrol et',
+            tooltip: context.l10n.checkPricesNow,
             onPressed: _checking ? null : _checkNow,
             icon: _checking
                 ? const SizedBox(
@@ -134,32 +145,32 @@ class _PriceAlertPageState extends State<PriceAlertPage> {
                             color: Color(0xFF7C3AED),
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            'Henüz fiyat alarmın yok',
-                            style: TextStyle(
+                          Text(
+                            context.l10n.noPriceAlerts,
+                            style: const TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w400,
                             ),
                           ),
                           const SizedBox(height: 6),
-                          const Text(
-                            'Bir varlık seçip üst ve alt fiyat seviyeleri için ayrı alarmlar oluşturabilirsin.',
+                          Text(
+                            context.l10n.noPriceAlertsDescription,
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF64748B)),
+                            style: const TextStyle(color: Color(0xFF64748B)),
                           ),
                           const SizedBox(height: 16),
                           FilledButton.icon(
                             onPressed: _addAlert,
                             icon: const Icon(Icons.add_rounded),
-                            label: const Text('İlk Alarmı Ekle'),
+                            label: Text(context.l10n.addFirstAlert),
                           ),
                         ],
                       ),
                     )
                   else ...[
-                    const Text(
-                      'Alarmlarım',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.myAlerts,
+                      style: const TextStyle(
                         color: Color(0xFF0F172A),
                         fontSize: 20,
                         fontWeight: FontWeight.w400,
@@ -178,9 +189,9 @@ class _PriceAlertPageState extends State<PriceAlertPage> {
                     ),
                   ],
                   const SizedBox(height: 8),
-                  const Text(
-                    'Alarmlar uygulama açıldığında ve fiyatlar yenilendiğinde kontrol edilir. Kesintisiz arka plan takibi ileride sunucu bildirimiyle etkinleştirilecek.',
-                    style: TextStyle(
+                  Text(
+                    context.l10n.alertCheckingInfo,
+                    style: const TextStyle(
                       color: Color(0xFF64748B),
                       fontSize: 12,
                       height: 1.35,
@@ -194,7 +205,7 @@ class _PriceAlertPageState extends State<PriceAlertPage> {
           : FloatingActionButton.extended(
               onPressed: _addAlert,
               icon: const Icon(Icons.add_alert_rounded),
-              label: const Text('Alarm Ekle'),
+              label: Text(context.l10n.addAlert),
             ),
       bottomNavigationBar: const MyFinBottomNav(selectedIndex: 2),
     );
@@ -243,20 +254,24 @@ class _AlertSummary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Fiyat Takibi',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w400),
+                Text(
+                  context.l10n.priceTracking,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '$activeCount aktif • $totalCount toplam alarm',
+                  '$activeCount ${context.l10n.activeAlerts} • '
+                  '$totalCount ${context.l10n.totalAlerts}',
                   style: const TextStyle(color: Color(0xFF64748B)),
                 ),
               ],
             ),
           ),
           IconButton.filled(
-            tooltip: 'Alarm ekle',
+            tooltip: context.l10n.addAlert,
             onPressed: onAdd,
             icon: const Icon(Icons.add_rounded),
           ),
@@ -310,15 +325,15 @@ class _AlertCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${above ? 'Üstüne çıkarsa' : 'Altına inerse'}  '
+                  '${above ? context.l10n.aboveTarget : context.l10n.belowTarget}  '
                   '${formatCurrency(alert.targetPrice, alert.currency)}',
                   style: TextStyle(color: color, fontWeight: FontWeight.w400),
                 ),
                 const SizedBox(height: 3),
                 Text(
                   alert.repeat == PriceAlertRepeat.once
-                      ? 'Tek seferlik'
-                      : 'Her yeni eşik geçişinde',
+                      ? context.l10n.once
+                      : context.l10n.everyThresholdCrossing,
                   style: const TextStyle(
                     color: Color(0xFF64748B),
                     fontSize: 12,
@@ -329,7 +344,7 @@ class _AlertCard extends StatelessWidget {
           ),
           Switch(value: alert.enabled, onChanged: onEnabledChanged),
           IconButton(
-            tooltip: 'Alarmı sil',
+            tooltip: context.l10n.deleteAlert,
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline_rounded),
           ),
@@ -441,7 +456,7 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
     final valid = _formKey.currentState?.validate() ?? false;
     if (!valid || _asset == null) {
       setState(() {
-        _saveError = 'Varlık ve hedef fiyat alanlarını kontrol et.';
+        _saveError = context.l10n.checkAssetAndTargetPrice;
       });
       return;
     }
@@ -479,7 +494,7 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
       debugPrint('PRICE ALERT SAVE ERROR: $error');
       setState(() {
         _saving = false;
-        _saveError = 'Alarm kaydedilemedi: $error';
+        _saveError = '${context.l10n.alertCouldNotBeSaved}: $error';
       });
     }
   }
@@ -505,10 +520,10 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Yeni Fiyat Alarmı',
-                        style: TextStyle(
+                        context.l10n.newPriceAlert,
+                        style: const TextStyle(
                           fontSize: 21,
                           fontWeight: FontWeight.w400,
                         ),
@@ -524,8 +539,8 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
                 TextFormField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    labelText: 'Varlık ara',
-                    hintText: 'Örn: ASELS, USD, Bitcoin...',
+                    labelText: context.l10n.assetSearchLabel,
+                    hintText: context.l10n.assetSearchHint,
                     prefixIcon: const Icon(Icons.search_rounded),
                     suffixIcon: _asset == null
                         ? null
@@ -544,7 +559,7 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
                   autocorrect: false,
                   enableSuggestions: false,
                   validator: (_) =>
-                      _asset == null ? 'Listeden bir varlık seç.' : null,
+                      _asset == null ? context.l10n.selectAssetFromList : null,
                 ),
                 if (_searching) const LinearProgressIndicator(minHeight: 2),
                 if (_results.isNotEmpty)
@@ -587,26 +602,27 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
                     ),
                     child: Text(
                       _loadingPrice
-                          ? 'Canlı fiyat alınıyor...'
+                          ? context.l10n.livePriceLoading
                           : _livePrice == null
-                          ? 'Canlı fiyat alınamadı; hedefi elle girebilirsin.'
-                          : 'Güncel fiyat: ${formatCurrency(_livePrice!, _currency)}',
+                          ? context.l10n.manualTargetPrice
+                          : '${context.l10n.currentPrice}: '
+                                '${formatCurrency(_livePrice!, _currency)}',
                       style: const TextStyle(fontWeight: FontWeight.w400),
                     ),
                   ),
                 ],
                 const SizedBox(height: 14),
                 SegmentedButton<PriceAlertDirection>(
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: PriceAlertDirection.above,
-                      label: Text('Üstüne çıkarsa'),
-                      icon: Icon(Icons.trending_up_rounded),
+                      label: Text(context.l10n.aboveTarget),
+                      icon: const Icon(Icons.trending_up_rounded),
                     ),
                     ButtonSegment(
                       value: PriceAlertDirection.below,
-                      label: Text('Altına inerse'),
-                      icon: Icon(Icons.trending_down_rounded),
+                      label: Text(context.l10n.belowTarget),
+                      icon: const Icon(Icons.trending_down_rounded),
                     ),
                   ],
                   selected: {_direction},
@@ -620,28 +636,28 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
                   keyboardType: TextInputType.text,
                   inputFormatters: const [_AlertPriceInputFormatter()],
                   decoration: InputDecoration(
-                    labelText: 'Hedef fiyat ($_currency)',
+                    labelText: '${context.l10n.targetPrice} ($_currency)',
                     prefixIcon: const Icon(Icons.flag_outlined),
                   ),
                   validator: (value) => _parsePrice(value ?? '') <= 0
-                      ? 'Geçerli bir hedef fiyat gir.'
+                      ? context.l10n.enterValidTargetPrice
                       : null,
                 ),
                 const SizedBox(height: 14),
                 DropdownButtonFormField<PriceAlertRepeat>(
                   initialValue: _repeat,
-                  decoration: const InputDecoration(
-                    labelText: 'Bildirim sıklığı',
-                    prefixIcon: Icon(Icons.repeat_rounded),
+                  decoration: InputDecoration(
+                    labelText: context.l10n.notificationFrequency,
+                    prefixIcon: const Icon(Icons.repeat_rounded),
                   ),
-                  items: const [
+                  items: [
                     DropdownMenuItem(
                       value: PriceAlertRepeat.once,
-                      child: Text('Bir kez bildir ve alarmı kapat'),
+                      child: Text(context.l10n.notifyOnceAndDisable),
                     ),
                     DropdownMenuItem(
                       value: PriceAlertRepeat.repeating,
-                      child: Text('Her yeni eşik geçişinde bildir'),
+                      child: Text(context.l10n.notifyEveryCrossing),
                     ),
                   ],
                   onChanged: (value) {
@@ -681,7 +697,7 @@ class _PriceAlertEditorState extends State<_PriceAlertEditor> {
                             ),
                           )
                         : const Icon(Icons.notifications_active_rounded),
-                    label: const Text('Alarmı Kaydet'),
+                    label: Text(context.l10n.saveAlert),
                   ),
                 ),
               ],

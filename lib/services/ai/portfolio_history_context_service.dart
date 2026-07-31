@@ -27,18 +27,17 @@ class PortfolioHistoryContextService {
       return 'Portföy geçmişi için kullanılabilir varlık bulunmuyor.';
     }
 
-    try {
-      final transactions = await _loadTransactions();
-      final snapshots = await _loadSnapshots();
-      return buildHistoricalFactsFromData(
-        valuation: valuation,
-        question: question,
-        transactions: transactions,
-        snapshots: snapshots,
-      );
-    } catch (_) {
-      return 'Portföy geçmişi şu anda yüklenemedi; yanıtı mevcut portföy görünümüne göre ver.';
-    }
+    final transactionsFuture = _safeLoadTransactions();
+    final snapshotsFuture = _safeLoadSnapshots();
+    final transactions = await transactionsFuture;
+    final snapshots = await snapshotsFuture;
+
+    return buildHistoricalFactsFromData(
+      valuation: valuation,
+      question: question,
+      transactions: transactions,
+      snapshots: snapshots,
+    );
   }
 
   String buildHistoricalFactsFromData({
@@ -49,10 +48,12 @@ class PortfolioHistoryContextService {
   }) {
     final trackedSymbols = _trackedSymbols(valuation, question);
     final relevantTransactions = transactions.where((transaction) {
-      final symbol = (transaction['symbol'] ?? '').toString().trim().toUpperCase();
+      final symbol = (transaction['symbol'] ?? '')
+          .toString()
+          .trim()
+          .toUpperCase();
       return trackedSymbols.contains(symbol);
-    }).toList()
-      ..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
+    }).toList()..sort((a, b) => _dateOf(b).compareTo(_dateOf(a)));
 
     final buffer = StringBuffer()
       ..writeln('=== PORTFÖY GEÇMİŞ BAĞLAMI ===')
@@ -76,17 +77,134 @@ class PortfolioHistoryContextService {
         ..writeln(transactionSummary);
     }
 
+    final closeComparison = summarizeLatestCloseComparison(
+      valuation: valuation,
+      snapshots: snapshots,
+    );
     final snapshotSummary = summarizeSnapshots(snapshots);
     buffer
+      ..writeln('Kilitli günlük kapanış karşılaştırması:')
+      ..writeln(closeComparison)
       ..writeln('Portföy zaman serisi özeti:')
       ..writeln(snapshotSummary)
       ..writeln('=== YANIT KURALI ===')
       ..writeln(
         'Geçmiş veri eksikse bunu açıkça söyle. Tarih, işlem tipi ve yön değişimini '
-        'mümkünse somut şekilde belirt. Kullanıcının kendi geçmişi ile piyasa haberini karıştırma.',
+        'mümkünse somut şekilde belirt. Kullanıcının kendi geçmişi ile piyasa haberini karıştırma. '
+        'Bugün, dün, günlük değişim, günlük kazanan veya kaybeden sorularında yalnızca kilitli '
+        'kapanış karşılaştırmasını kullan; maliyete göre kâr/zararı günlük değişim gibi sunma.',
       );
 
     return buffer.toString().trim();
+  }
+
+  String summarizeLatestCloseComparison({
+    required PortfolioValuation valuation,
+    required List<PortfolioSnapshot> snapshots,
+  }) {
+    if (snapshots.isEmpty) {
+      return 'Kilitli günlük kapanış bulunmuyor. Günlük veya dün-bugün değişimi '
+          'hesaplama; maliyete göre kâr/zararı günlük değişim yerine kullanma.';
+    }
+
+    final ordered = [...snapshots]
+      ..sort((a, b) => a.capturedAt.compareTo(b.capturedAt));
+    final latest = ordered.last;
+    final currentTotal = valuation.totalValue;
+    final totalDelta = currentTotal - latest.totalValue;
+    final totalPercent = latest.totalValue <= 0
+        ? 0.0
+        : (totalDelta / latest.totalValue) * 100;
+    final lines = <String>[
+      'Referans kapanış: ${_formatDate(latest.capturedAt)}',
+      'Kapanış yatırım toplamı (nakit hariç): ${_money(latest.totalValue)}',
+      'Güncel yatırım toplamı (nakit hariç): ${_money(currentTotal)}',
+      'Kapanıştan bugüne yatırım değişimi: ${_signedMoney(totalDelta)} (${_signedPercent(totalPercent)})',
+      'Snapshot geçmiş nakit bakiyesini saklamıyor. Bu nedenle nakit dahil toplam finansal '
+          'varlığın dün-bugün değişimini hesaplama; yalnızca yatırım toplamını karşılaştır.',
+    ];
+
+    if (latest.assetValues.isEmpty) {
+      lines.add(
+        'Bu eski kapanış kaydında ürün bazlı değerler yok. Ürün bazında günlük kazanan/'
+        'kaybeden hesaplanamaz; maliyete göre kâr/zararı bunun yerine kullanma. Yeni kapanış '
+        'kayıtları ürün detayını saklayacaktır.',
+      );
+      return lines.join('\n');
+    }
+
+    final currentValues = <String, double>{};
+    final currentQuantities = <String, double>{};
+    final currentNames = <String, String>{};
+    for (final entry in valuation.items) {
+      final symbol = entry.item.symbol.trim().toUpperCase();
+      if (symbol.isEmpty) continue;
+      currentValues.update(
+        symbol,
+        (value) => value + entry.currentValueInBaseCurrency,
+        ifAbsent: () => entry.currentValueInBaseCurrency,
+      );
+      currentQuantities.update(
+        symbol,
+        (value) => value + entry.item.quantity,
+        ifAbsent: () => entry.item.quantity,
+      );
+      currentNames[symbol] = entry.item.name.trim();
+    }
+
+    final previousValues = <String, double>{
+      for (final entry in latest.assetValues.entries)
+        entry.key.trim().toUpperCase(): entry.value,
+    };
+    final previousQuantities = <String, double>{
+      for (final entry in latest.assetQuantities.entries)
+        entry.key.trim().toUpperCase(): entry.value,
+    };
+    final previousNames = <String, String>{
+      for (final entry in latest.assetNames.entries)
+        entry.key.trim().toUpperCase(): entry.value,
+    };
+    final symbols = <String>{...previousValues.keys, ...currentValues.keys};
+    final comparisons = symbols.map((symbol) {
+      final previousValue = previousValues[symbol] ?? 0;
+      final currentValue = currentValues[symbol] ?? 0;
+      return _AssetCloseComparison(
+        symbol: symbol,
+        name: currentNames[symbol] ?? previousNames[symbol] ?? '',
+        previousValue: previousValue,
+        currentValue: currentValue,
+        previousQuantity: previousQuantities[symbol] ?? 0,
+        currentQuantity: currentQuantities[symbol] ?? 0,
+      );
+    }).toList()..sort((a, b) => b.delta.compareTo(a.delta));
+
+    lines.add(
+      'Ürün bazında kapanıştan bugüne değişimler (en yüksekten en düşüğe):',
+    );
+    for (final comparison in comparisons) {
+      final percentText = comparison.previousValue <= 0
+          ? 'yeni pozisyon'
+          : _signedPercent(comparison.percent);
+      final quantityNote =
+          (comparison.currentQuantity - comparison.previousQuantity).abs() >
+              0.00000001
+          ? '; miktar değişti (${_number(comparison.previousQuantity)} → '
+                '${_number(comparison.currentQuantity)}), sonuç işlem/miktar etkisi de içerir'
+          : '';
+      final displayName = comparison.name.isEmpty
+          ? comparison.symbol
+          : '${comparison.symbol} (${comparison.name})';
+      lines.add(
+        '- $displayName: kapanış=${_money(comparison.previousValue)}, '
+        'güncel=${_money(comparison.currentValue)}, '
+        'değişim=${_signedMoney(comparison.delta)} ($percentText)$quantityNote',
+      );
+    }
+    lines.add(
+      'Günün en çok değer kazanan/kaybeden ürünü sorulursa yukarıdaki değişim tutarlarını '
+      'karşılaştır; maliyet bazlı toplam kâr/zararı kullanma.',
+    );
+    return lines.join('\n');
   }
 
   String summarizeTransactions({
@@ -143,12 +261,22 @@ class PortfolioHistoryContextService {
       return 'Kayıtlı portföy snapshot geçmişi yok.';
     }
 
-    final ordered = [...snapshots]..sort((a, b) => a.capturedAt.compareTo(b.capturedAt));
+    final ordered = [...snapshots]
+      ..sort((a, b) => a.capturedAt.compareTo(b.capturedAt));
     final latest = ordered.last;
     final earliest = ordered.first;
-    final sevenDay = _closestSnapshotBefore(ordered, latest.capturedAt.subtract(const Duration(days: 7)));
-    final thirtyDay = _closestSnapshotBefore(ordered, latest.capturedAt.subtract(const Duration(days: 30)));
-    final ninetyDay = _closestSnapshotBefore(ordered, latest.capturedAt.subtract(const Duration(days: 90)));
+    final sevenDay = _closestSnapshotBefore(
+      ordered,
+      latest.capturedAt.subtract(const Duration(days: 7)),
+    );
+    final thirtyDay = _closestSnapshotBefore(
+      ordered,
+      latest.capturedAt.subtract(const Duration(days: 30)),
+    );
+    final ninetyDay = _closestSnapshotBefore(
+      ordered,
+      latest.capturedAt.subtract(const Duration(days: 90)),
+    );
 
     final lines = <String>[
       'Toplam snapshot: ${ordered.length}',
@@ -169,20 +297,35 @@ class PortfolioHistoryContextService {
     return lines.join('\n');
   }
 
+  Future<List<Map<String, dynamic>>> _safeLoadTransactions() async {
+    try {
+      return await _loadTransactions();
+    } catch (_) {
+      return const <Map<String, dynamic>>[];
+    }
+  }
+
+  Future<List<PortfolioSnapshot>> _safeLoadSnapshots() async {
+    try {
+      return await _loadSnapshots();
+    } catch (_) {
+      return const <PortfolioSnapshot>[];
+    }
+  }
+
   Future<List<Map<String, dynamic>>> _loadTransactions() async {
-    final snapshot = await (_portfolioRepository ?? PortfolioRepository.instance)
-        .watchTransactions()
-        .first
-        .timeout(const Duration(seconds: 3));
+    final snapshot =
+        await (_portfolioRepository ?? PortfolioRepository.instance)
+            .watchTransactions()
+            .first
+            .timeout(const Duration(seconds: 3));
     return snapshot.docs.map((doc) => doc.data()).toList(growable: false);
   }
 
   Future<List<PortfolioSnapshot>> _loadSnapshots() {
     final now = DateTime.now();
-    return (_snapshotRepository ?? PortfolioSnapshotRepository.instance).getRange(
-      start: now.subtract(const Duration(days: 90)),
-      end: now,
-    );
+    return (_snapshotRepository ?? PortfolioSnapshotRepository.instance)
+        .getRange(start: now.subtract(const Duration(days: 90)), end: now);
   }
 
   Set<String> _trackedSymbols(PortfolioValuation valuation, String question) {
@@ -209,7 +352,10 @@ class PortfolioHistoryContextService {
           a.currentValueInBaseCurrency,
         ),
       );
-    return sorted.take(3).map((entry) => entry.item.symbol.trim().toUpperCase()).toSet();
+    return sorted
+        .take(3)
+        .map((entry) => entry.item.symbol.trim().toUpperCase())
+        .toSet();
   }
 
   PortfolioSnapshot? _closestSnapshotBefore(
@@ -289,8 +435,12 @@ class _TransactionStats {
   void register(Map<String, dynamic> transaction) {
     count += 1;
     final type = (transaction['type'] ?? '').toString().trim().toLowerCase();
-    final quantity = PortfolioHistoryContextService._toDouble(transaction['quantity']);
-    final price = PortfolioHistoryContextService._toDouble(transaction['price']);
+    final quantity = PortfolioHistoryContextService._toDouble(
+      transaction['quantity'],
+    );
+    final price = PortfolioHistoryContextService._toDouble(
+      transaction['price'],
+    );
     final notional = quantity * price;
 
     if (type == 'satış' || type == 'satis') {
@@ -314,4 +464,25 @@ class _TransactionStats {
         'alış hacmi=${PortfolioHistoryContextService._money(buyNotional)}, '
         'satış hacmi=${PortfolioHistoryContextService._money(sellNotional)}';
   }
+}
+
+class _AssetCloseComparison {
+  const _AssetCloseComparison({
+    required this.symbol,
+    required this.name,
+    required this.previousValue,
+    required this.currentValue,
+    required this.previousQuantity,
+    required this.currentQuantity,
+  });
+
+  final String symbol;
+  final String name;
+  final double previousValue;
+  final double currentValue;
+  final double previousQuantity;
+  final double currentQuantity;
+
+  double get delta => currentValue - previousValue;
+  double get percent => previousValue <= 0 ? 0 : (delta / previousValue) * 100;
 }

@@ -48,7 +48,9 @@ class PortfolioPerformanceService {
     final key = PortfolioSnapshotRepository.dateKey(now);
     return _captures.putIfAbsent(key, () async {
       try {
-        await _repository.upsert(_snapshotFromValuation(valuation, now));
+        await _repository.createIfAbsent(
+          _snapshotFromValuation(valuation, now),
+        );
       } finally {
         _captures.remove(key);
       }
@@ -60,10 +62,21 @@ class PortfolioPerformanceService {
     DateTime capturedAt,
   ) {
     final categories = <String, double>{};
+    final assetValues = <String, double>{};
+    final assetQuantities = <String, double>{};
+    final assetNames = <String, String>{};
     for (final item in valuation.items) {
       final key = item.item.type.trim().isEmpty ? 'Diğer' : item.item.type;
       categories[key] =
           (categories[key] ?? 0) + item.currentValueInBaseCurrency;
+      final symbol = item.item.symbol.trim().toUpperCase();
+      if (symbol.isNotEmpty) {
+        assetValues[symbol] =
+            (assetValues[symbol] ?? 0) + item.currentValueInBaseCurrency;
+        assetQuantities[symbol] =
+            (assetQuantities[symbol] ?? 0) + item.item.quantity;
+        assetNames.putIfAbsent(symbol, () => item.item.name);
+      }
     }
     return PortfolioSnapshot(
       dateKey: PortfolioSnapshotRepository.dateKey(capturedAt),
@@ -73,6 +86,9 @@ class PortfolioPerformanceService {
       profitLoss: valuation.totalProfit,
       assetCount: valuation.assetCount,
       categoryValues: categories,
+      assetValues: assetValues,
+      assetQuantities: assetQuantities,
+      assetNames: assetNames,
     );
   }
 

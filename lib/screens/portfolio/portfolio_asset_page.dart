@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/portfolio_item.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/portfolio_valuation_service.dart';
@@ -35,23 +36,17 @@ String _normalizedCategory(String type) {
   }
 }
 
-String _categoryLabel(String type) {
-  switch (_normalizedCategory(type)) {
-    case 'altin':
-      return 'Altın';
-    case 'hisse':
-      return 'Hisse';
-    case 'doviz':
-      return 'Döviz';
-    case 'kripto':
-      return 'Kripto';
-    case 'fon':
-      return 'Fon';
-    case 'endeks':
-      return 'Endeks';
-    default:
-      return type.trim().isEmpty ? 'Diğer' : type.trim();
-  }
+String _localizedCategoryLabel(BuildContext context, String type) {
+  return switch (_normalizedCategory(type)) {
+    'altin' => context.l10n.gold,
+    'hisse' => context.l10n.stock,
+    'doviz' => context.l10n.foreignCurrency,
+    'kripto' => context.l10n.crypto,
+    'fon' => context.l10n.fund,
+    'endeks' => context.l10n.index,
+    'emtia' => context.l10n.commodity,
+    _ => type.trim().isEmpty ? context.l10n.other : type.trim(),
+  };
 }
 
 enum _AssetSort {
@@ -63,20 +58,20 @@ enum _AssetSort {
   costAsc,
 }
 
-String _sortLabel(_AssetSort sort) {
+String _sortLabel(BuildContext context, _AssetSort sort) {
   switch (sort) {
     case _AssetSort.nameAsc:
       return 'A – Z';
     case _AssetSort.nameDesc:
       return 'Z – A';
     case _AssetSort.quantityDesc:
-      return 'Adet ↓: Azalan';
+      return context.l10n.quantityDescending;
     case _AssetSort.quantityAsc:
-      return 'Adet ↑: Yükselen';
+      return context.l10n.quantityAscending;
     case _AssetSort.costDesc:
-      return 'Maliyet ↓: Azalan';
+      return context.l10n.costDescending;
     case _AssetSort.costAsc:
-      return 'Maliyet ↑: Yükselen';
+      return context.l10n.costAscending;
   }
 }
 
@@ -176,7 +171,7 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Portföy Varlıkları'),
+        title: Text(context.l10n.portfolioAssets),
         centerTitle: false,
         bottom: const ActiveProfileBar(),
       ),
@@ -189,12 +184,12 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
             }
 
             if (snapshot.hasError) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
+              return Padding(
+                padding: const EdgeInsets.all(20),
                 child: SurfaceCard(
                   child: Text(
-                    'Portföy verisi alınırken bir hata oluştu.',
-                    style: TextStyle(fontWeight: FontWeight.w400),
+                    context.l10n.portfolioLoadError,
+                    style: const TextStyle(fontWeight: FontWeight.w400),
                   ),
                 ),
               );
@@ -280,7 +275,8 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
                     children: [
                       Text(
-                        '${visibleItems.length} varlık • $categoryCount kategori',
+                        '${visibleItems.length} ${context.l10n.assets} • '
+                        '$categoryCount ${context.l10n.categories}',
                         style: const TextStyle(
                           color: Color(0xFF64748B),
                           fontWeight: FontWeight.w400,
@@ -295,12 +291,12 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                         },
                         textInputAction: TextInputAction.search,
                         decoration: InputDecoration(
-                          hintText: 'Varlık ara...',
+                          hintText: context.l10n.searchAsset,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: _searchQuery.isEmpty
                               ? null
                               : IconButton(
-                                  tooltip: 'Aramayı temizle',
+                                  tooltip: context.l10n.clearSearch,
                                   onPressed: () {
                                     _searchController.clear();
                                     setState(() => _searchQuery = '');
@@ -344,8 +340,11 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                           Expanded(
                             child: Text(
                               _selectedCategory == null
-                                  ? 'Varlıklar'
-                                  : '${_categoryLabel(_selectedCategory!)} Varlıkları',
+                                  ? context.l10n.assetsTitle
+                                  : _localizedCategoryLabel(
+                                      context,
+                                      _selectedCategory!,
+                                    ),
                               style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w400,
@@ -354,7 +353,7 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                             ),
                           ),
                           PopupMenuButton<_AssetSort>(
-                            tooltip: 'Sırala',
+                            tooltip: context.l10n.sort,
                             initialValue: _selectedSort,
                             onSelected: (sort) {
                               setState(() => _selectedSort = sort);
@@ -376,7 +375,7 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                                           )
                                         else
                                           const SizedBox(width: 26),
-                                        Text(_sortLabel(sort)),
+                                        Text(_sortLabel(context, sort)),
                                       ],
                                     ),
                                   ),
@@ -404,7 +403,7 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    _sortLabel(_selectedSort),
+                                    _sortLabel(context, _selectedSort),
                                     style: const TextStyle(
                                       color: Color(0xFF0369A1),
                                       fontWeight: FontWeight.w400,
@@ -444,7 +443,8 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Toplam ${_categoryLabel(_selectedCategory!)} Değeri',
+                                            '${context.l10n.totalCategoryValue}: '
+                                            '${_localizedCategoryLabel(context, _selectedCategory!)}',
                                             style: const TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w400,
@@ -491,19 +491,19 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
                                 color: Color(0xFF94A3B8),
                               ),
                               const SizedBox(height: 10),
-                              const Text(
-                                'Eşleşen varlık bulunamadı',
-                                style: TextStyle(
+                              Text(
+                                context.l10n.noMatchingAssets,
+                                style: const TextStyle(
                                   fontWeight: FontWeight.w400,
                                   color: Color(0xFF334155),
                                 ),
                               ),
                               if (_searchQuery.isNotEmpty) ...[
                                 const SizedBox(height: 6),
-                                const Text(
-                                  'Arama kelimesini veya kategori filtresini değiştir.',
+                                Text(
+                                  context.l10n.noAssetsInCategory,
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     color: Color(0xFF64748B),
                                     fontWeight: FontWeight.w400,
                                   ),
@@ -553,7 +553,7 @@ class _PortfolioAssetPageState extends State<PortfolioAssetPage> {
           );
         },
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Yeni İşlem'),
+        label: Text(context.l10n.newTransaction),
       ),
       bottomNavigationBar: widget.showBottomNav
           ? const MyFinBottomNav(
@@ -586,7 +586,7 @@ class _CategoryFilter extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
-              label: const Text('Tümü'),
+              label: Text(context.l10n.all),
               selected: selectedCategory == null,
               showCheckmark: false,
               selectedColor: const Color(0xFF0F73C5),
@@ -604,7 +604,7 @@ class _CategoryFilter extends StatelessWidget {
             (category) => Padding(
               padding: const EdgeInsets.only(right: 8),
               child: ChoiceChip(
-                label: Text(_categoryLabel(category)),
+                label: Text(_localizedCategoryLabel(context, category)),
                 selected: selectedCategory == category,
                 showCheckmark: false,
                 selectedColor: const Color(0xFF0F73C5),
@@ -695,13 +695,17 @@ class _AssetTile extends StatelessWidget {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: '${formatQuantity(item.quantity)} adet',
+                          text:
+                              '${formatQuantity(item.quantity)} ${context.l10n.quantity}',
                           style: const TextStyle(
                             color: Color(0xFF0369A1),
                             fontWeight: FontWeight.w400,
                           ),
                         ),
-                        TextSpan(text: ' • ${_categoryLabel(item.type)}'),
+                        TextSpan(
+                          text:
+                              ' • ${_localizedCategoryLabel(context, item.type)}',
+                        ),
                       ],
                     ),
                     maxLines: 1,
@@ -714,7 +718,7 @@ class _AssetTile extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Alış: ${formatCurrency(item.averagePrice, item.currency)}',
+                    '${context.l10n.buy}: ${formatCurrency(item.averagePrice, item.currency)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
@@ -731,7 +735,7 @@ class _AssetTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  hasLivePrice ? 'Güncel Değer' : 'Maliyet',
+                  hasLivePrice ? context.l10n.currentValue : context.l10n.cost,
                   style: const TextStyle(
                     color: Color(0xFF64748B),
                     fontWeight: FontWeight.w400,
@@ -751,10 +755,10 @@ class _AssetTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   isLoading && valuation == null
-                      ? 'Fiyat alınıyor…'
+                      ? context.l10n.priceLoading
                       : hasLivePrice
                       ? '${profitLoss >= 0 ? '+' : ''}${formatCurrency(profitLoss)} • ${formatPercent(profitPercent)}'
-                      : 'Canlı fiyat yok',
+                      : context.l10n.noLivePrice,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(

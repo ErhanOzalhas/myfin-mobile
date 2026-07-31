@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 
 class PortfolioPulsePanel extends StatelessWidget {
   const PortfolioPulsePanel({
@@ -86,7 +87,7 @@ class PortfolioPulsePanel extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        "$assetCount varlık • Dağılım izleniyor",
+                        context.l10n.assetCountDistributionTracked(assetCount),
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           color: Color(0xFF64748B),

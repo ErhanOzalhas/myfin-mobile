@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 import '../../services/ai/timeline_engine.dart';
 
 class IntelligenceTimelineCard extends StatelessWidget {
@@ -18,17 +19,17 @@ class IntelligenceTimelineCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'AI Timeline',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
+          Text(
+            context.l10n.aiTimeline,
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
           ),
           const SizedBox(height: 12),
           if (events.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(
-                'No timeline data available yet.',
-                style: TextStyle(color: Colors.grey, fontSize: 14),
+                context.l10n.noTimelineData,
+                style: const TextStyle(color: Colors.grey, fontSize: 14),
               ),
             )
           else

@@ -4,6 +4,7 @@ import '../models/cash_movement.dart';
 import '../repositories/cash_repository.dart';
 import '../screens/cash/cash_management_page.dart';
 import '../utils/myfin_formatters.dart';
+import '../l10n/l10n.dart';
 
 class CashSummaryCard extends StatelessWidget {
   const CashSummaryCard({super.key, required this.investmentValue});
@@ -53,33 +54,33 @@ class CashSummaryCard extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(
+                      const Icon(
                         Icons.account_balance_wallet_rounded,
                         size: 15,
                         color: Color(0xFF0369A1),
                       ),
-                      SizedBox(width: 6),
+                      const SizedBox(width: 6),
                       Text(
-                        'Finansal Varlıklar',
-                        style: TextStyle(
+                        context.l10n.financialAssets,
+                        style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: Color(0xFF075985),
                         ),
                       ),
-                      Spacer(),
+                      const Spacer(),
                       Text(
-                        'Nakit yönetimi',
-                        style: TextStyle(
+                        context.l10n.cashManagement,
+                        style: const TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
                           color: Color(0xFF0284C7),
                         ),
                       ),
-                      SizedBox(width: 2),
-                      Icon(
+                      const SizedBox(width: 2),
+                      const Icon(
                         Icons.chevron_right_rounded,
                         size: 16,
                         color: Color(0xFF0284C7),
@@ -102,7 +103,7 @@ class CashSummaryCard extends StatelessWidget {
                           flex: 10,
                           child: _SummaryMetric(
                             icon: Icons.show_chart_rounded,
-                            label: 'Yatırımlar',
+                            label: context.l10n.investments,
                             value: formatCurrency(investmentValue, 'TRY'),
                             color: const Color(0xFF334155),
                           ),
@@ -112,7 +113,7 @@ class CashSummaryCard extends StatelessWidget {
                           flex: 10,
                           child: _SummaryMetric(
                             icon: Icons.savings_outlined,
-                            label: 'TL Nakit',
+                            label: context.l10n.tryCash,
                             value: formatCurrency(cash, 'TRY'),
                             detail: '%${ratio.toStringAsFixed(1)}',
                             color: const Color(0xFF0284C7),
@@ -123,7 +124,7 @@ class CashSummaryCard extends StatelessWidget {
                           flex: 11,
                           child: _SummaryMetric(
                             icon: Icons.account_balance_rounded,
-                            label: 'Toplam Varlık',
+                            label: context.l10n.totalAssets,
                             value: formatCurrency(total, 'TRY'),
                             color: const Color(0xFF0F172A),
                             emphasize: true,
@@ -205,7 +206,10 @@ class _SummaryMetric extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            detail ?? (emphasize ? 'Yatırım + nakit' : 'Güncel değer'),
+            detail ??
+                (emphasize
+                    ? context.l10n.investmentAndCash
+                    : context.l10n.currentValue),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(

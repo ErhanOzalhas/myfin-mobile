@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import '../auth/login_page.dart';
+import '../l10n/l10n.dart';
 import '../services/app_startup_coordinator.dart';
 import '../services/price_alert_service.dart';
 import '../services/portfolio_profile_service.dart';
@@ -79,19 +79,52 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      initialData: FirebaseAuth.instance.currentUser,
-      builder: (context, snapshot) {
-        if (snapshot.data == null) return const LoginPage();
-        return Scaffold(
-          body: IndexedStack(index: _selectedIndex, children: _pages),
-          bottomNavigationBar: MyFinBottomNav(
-            selectedIndex: _selectedIndex,
-            onDestinationSelected: _selectPage,
+    final isDemo = FirebaseAuth.instance.currentUser?.isAnonymous == true;
+    return Scaffold(
+      body: Column(
+        children: [
+          if (isDemo)
+            SafeArea(
+              bottom: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                color: const Color(0xFFFFF7E6),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.visibility_outlined,
+                      size: 18,
+                      color: Color(0xFFB45309),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        context.l10n.demoPortfolioBanner,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFF92400E),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(index: _selectedIndex, children: _pages),
           ),
-        );
-      },
+        ],
+      ),
+      bottomNavigationBar: MyFinBottomNav(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: _selectPage,
+      ),
     );
   }
 }

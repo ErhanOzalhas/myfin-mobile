@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/l10n.dart';
+
 class IntelligenceAIDecisionCard extends StatelessWidget {
   final List<String> strengths;
   final List<String> warnings;
@@ -24,13 +26,16 @@ class IntelligenceAIDecisionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Row(
+            Row(
               children: [
-                Icon(Icons.psychology, color: Colors.indigo),
-                SizedBox(width: 8),
+                const Icon(Icons.psychology, color: Colors.indigo),
+                const SizedBox(width: 8),
                 Text(
-                  'AI Decision',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400),
+                  context.l10n.aiDecision,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
               ],
             ),
@@ -38,9 +43,12 @@ class IntelligenceAIDecisionCard extends StatelessWidget {
             const SizedBox(height: 18),
 
             if (strengths.isNotEmpty) ...[
-              const Text(
-                '🟢 Güçlü Yönler',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
+              Text(
+                '🟢 ${context.l10n.strengths}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
               const SizedBox(height: 8),
 
@@ -60,9 +68,12 @@ class IntelligenceAIDecisionCard extends StatelessWidget {
             ],
 
             if (warnings.isNotEmpty) ...[
-              const Text(
-                '🟡 Dikkat',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
+              Text(
+                '🟡 ${context.l10n.attention}',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w400,
+                ),
               ),
               const SizedBox(height: 8),
 
@@ -86,14 +97,14 @@ class IntelligenceAIDecisionCard extends StatelessWidget {
             const SizedBox(height: 12),
 
             Text(
-              "Risk Seviyesi : $riskLevel",
+              '${context.l10n.riskLevel}: $riskLevel',
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
             ),
 
             const SizedBox(height: 6),
 
             Text(
-              "Yatırım Stili : $investmentStyle",
+              '${context.l10n.investmentStyle}: $investmentStyle',
               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
             ),
           ],

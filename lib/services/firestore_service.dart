@@ -216,6 +216,25 @@ class FirestoreService {
     await _portfolioItemsCollection.doc(id).delete();
   }
 
+  Future<void> replacePortfolioItems(
+    Iterable<String> existingIds,
+    Iterable<Map<String, dynamic>> items,
+  ) async {
+    final batch = _db.batch();
+    for (final id in existingIds) {
+      batch.delete(_portfolioItemsCollection.doc(id));
+    }
+    for (final data in items) {
+      final reference = _portfolioItemsCollection.doc();
+      batch.set(reference, {
+        ...data,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  }
+
   Future<DocumentReference<Map<String, dynamic>>> addTransaction(
     Map<String, dynamic> data,
   ) async {
@@ -293,15 +312,22 @@ class FirestoreService {
     }, SetOptions(merge: true));
   }
 
-  Future<void> upsertPortfolioSnapshot(
+  Future<bool> createPortfolioSnapshotIfAbsent(
     String dateKey,
     Map<String, dynamic> data,
   ) async {
-    await _portfolioSnapshotsCollection.doc(dateKey).set({
-      ...data,
-      'updatedAt': FieldValue.serverTimestamp(),
-      'createdAt': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    final reference = _portfolioSnapshotsCollection.doc(dateKey);
+    return _db.runTransaction((transaction) async {
+      final existing = await transaction.get(reference);
+      if (existing.exists) return false;
+
+      transaction.set(reference, {
+        ...data,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      return true;
+    });
   }
 
   Future<QuerySnapshot<Map<String, dynamic>>> getPortfolioSnapshots({

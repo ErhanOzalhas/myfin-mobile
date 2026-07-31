@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="index,follow" />
+    <meta
+      name="description"
+      content="MyFin uygulaması için destek, hesap, abonelik ve teknik yardım bilgileri."
+    />
+    <title>MyFin Destek</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --navy: #07162e;
+        --text: #52657a;
+        --teal: #087fa4;
+        --cyan: #03a4c7;
+        --paper: #f7fafc;
+        --white: #ffffff;
+        --line: #dbe6ed;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: var(--navy);
+        background:
+          radial-gradient(circle at 88% 4%, rgba(3, 164, 199, .15), transparent 30rem),
+          var(--paper);
+      }
+      main {
+        width: min(1020px, calc(100% - 40px));
+        margin: 0 auto;
+        padding: 28px 0 64px;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 64px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        color: var(--navy);
+        font-size: 22px;
+        font-weight: 750;
+        text-decoration: none;
+      }
+      .mark {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        border-radius: 13px;
+        color: white;
+        background: linear-gradient(145deg, #073756, #0aa1c5);
+      }
+      .language {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 9px 12px;
+        color: var(--navy);
+        background: rgba(255, 255, 255, .82);
+        font: inherit;
+      }
+      .eyebrow {
+        color: var(--teal);
+        font-size: 14px;
+        font-weight: 750;
+        letter-spacing: .12em;
+      }
+      h1 {
+        margin: 14px 0 16px;
+        font-size: clamp(44px, 7vw, 72px);
+        line-height: 1;
+        letter-spacing: -.045em;
+      }
+      .lead {
+        max-width: 720px;
+        margin-bottom: 42px;
+        color: var(--text);
+        font-size: 20px;
+        line-height: 1.6;
+      }
+      .card {
+        padding: clamp(24px, 5vw, 44px);
+        border: 1px solid rgba(219, 230, 237, .9);
+        border-radius: 28px;
+        background: rgba(255, 255, 255, .92);
+        box-shadow: 0 24px 65px rgba(22, 58, 78, .09);
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 27px;
+        letter-spacing: -.02em;
+      }
+      p {
+        color: var(--text);
+        line-height: 1.65;
+      }
+      .button {
+        display: inline-flex;
+        min-height: 52px;
+        align-items: center;
+        margin-top: 10px;
+        padding: 0 22px;
+        border-radius: 16px;
+        color: white;
+        font-weight: 700;
+        text-decoration: none;
+        background: linear-gradient(135deg, #063653, #079cc0);
+        box-shadow: 0 16px 32px rgba(7, 64, 91, .18);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+        margin-top: 18px;
+      }
+      .mini {
+        padding: 24px;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: rgba(255, 255, 255, .7);
+      }
+      .mini h3 { margin: 0 0 8px; }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 18px;
+        justify-content: space-between;
+        margin-top: 56px;
+        color: #718096;
+        font-size: 14px;
+      }
+      footer a { color: var(--teal); text-decoration: none; }
+      [data-lang="en"] { display: none; }
+      html[lang="en"] [data-lang="tr"] { display: none; }
+      html[lang="en"] [data-lang="en"] { display: revert; }
+      @media (max-width: 700px) {
+        nav { margin-bottom: 48px; }
+        .grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <nav>
+        <a class="brand" href="/" aria-label="MyFin">
+          <span class="mark">↗</span>
+          <span>MyFin</span>
+        </a>
+        <select class="language" id="language" aria-label="Dil">
+          <option value="tr">Türkçe</option>
+          <option value="en">English</option>
+        </select>
+      </nav>
+
+      <section>
+        <div class="eyebrow" data-lang="tr">MYFIN DESTEK</div>
+        <div class="eyebrow" data-lang="en">MYFIN SUPPORT</div>
+        <h1 data-lang="tr">Nasıl yardımcı olabiliriz?</h1>
+        <h1 data-lang="en">How can we help?</h1>
+        <p class="lead" data-lang="tr">
+          Hesabın, portföyün, aboneliğin veya uygulamanın çalışmasıyla ilgili
+          soruların için yanındayız.
+        </p>
+        <p class="lead" data-lang="en">
+          We are here to help with your account, portfolio, subscription, or
+          technical questions about the MyFin app.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2 data-lang="tr">Uygulama içinden bize ulaş</h2>
+        <h2 data-lang="en">Contact us in the app</h2>
+        <p data-lang="tr">
+          MyFin’i aç ve <strong>Ayarlar → Bize Ulaşın</strong> adımlarını izle.
+          Güvenli iletişim formu mesajını destek ekibimize iletir; yanıt,
+          formda belirttiğin e-posta adresine gönderilir.
+        </p>
+        <p data-lang="en">
+          Open MyFin and go to <strong>Settings → Contact Us</strong>. The
+          secure contact form sends your request to our support team, and the
+          response is delivered to the email address you provide.
+        </p>
+        <a class="button" href="#help" data-lang="tr">Destek konularını incele</a>
+        <a class="button" href="#help" data-lang="en">Browse support topics</a>
+      </section>
+
+      <section class="grid" id="help">
+        <article class="mini">
+          <h3 data-lang="tr">Hesap ve giriş</h3>
+          <h3 data-lang="en">Account and sign-in</h3>
+          <p data-lang="tr">
+            Giriş, profil bilgileri veya hesap silme taleplerini uygulamadaki
+            Bize Ulaşın formundan gönderebilirsin.
+          </p>
+          <p data-lang="en">
+            Send sign-in, profile, or account deletion requests through the
+            Contact Us form in the app.
+          </p>
+        </article>
+        <article class="mini">
+          <h3 data-lang="tr">Premium ve ödemeler</h3>
+          <h3 data-lang="en">Premium and payments</h3>
+          <p data-lang="tr">
+            Satın almaları geri yüklemek için Premium ekranındaki
+            “Satın Alımları Geri Yükle” seçeneğini kullan.
+          </p>
+          <p data-lang="en">
+            Use “Restore Purchases” on the Premium screen to restore an active
+            subscription.
+          </p>
+        </article>
+        <article class="mini">
+          <h3 data-lang="tr">Portföy ve fiyatlar</h3>
+          <h3 data-lang="en">Portfolio and prices</h3>
+          <p data-lang="tr">
+            Varlık veya fiyat verisiyle ilgili bir sorun bildirirken sembolü,
+            para birimini ve gördüğün zamanı ekle.
+          </p>
+          <p data-lang="en">
+            When reporting an asset or price issue, include the symbol,
+            currency, and the time you observed it.
+          </p>
+        </article>
+        <article class="mini">
+          <h3 data-lang="tr">Teknik sorunlar</h3>
+          <h3 data-lang="en">Technical issues</h3>
+          <p data-lang="tr">
+            Cihaz modelini, işletim sistemi sürümünü ve sorunu tekrarlayan
+            adımları paylaşman çözüm sürecini hızlandırır.
+          </p>
+          <p data-lang="en">
+            Sharing your device model, OS version, and reproduction steps helps
+            us resolve technical issues faster.
+          </p>
+        </article>
+      </section>
+
+      <footer>
+        <span>© 2026 MyFin. <span data-lang="tr">Tüm hakları saklıdır.</span><span data-lang="en">All rights reserved.</span></span>
+        <a href="/" data-lang="tr">Ana sayfa</a>
+        <a href="/" data-lang="en">Home</a>
+      </footer>
+    </main>
+    <script>
+      const selector = document.getElementById("language");
+      const preferred = navigator.language.toLowerCase().startsWith("tr") ? "tr" : "en";
+      const selected = localStorage.getItem("myfin-language") || preferred;
+      document.documentElement.lang = selected;
+      selector.value = selected;
+      selector.addEventListener("change", () => {
+        document.documentElement.lang = selector.value;
+        localStorage.setItem("myfin-language", selector.value);
+      });
+    </script>
+  </body>
+</html>

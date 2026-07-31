@@ -10,6 +10,7 @@ import 'market/market_favorites_service.dart';
 import 'market/market_service.dart';
 import 'portfolio_performance_service.dart';
 import 'portfolio_profile_service.dart';
+import 'subscription_service.dart';
 import 'user_cloud_service.dart';
 
 class AppStartupCoordinator {
@@ -67,6 +68,10 @@ class AppStartupCoordinator {
       UserCloudService.createUserProfileIfNeeded(user),
       label: 'kullanıcı profili',
     );
+    final planFuture = _ignoreFailure(
+      SubscriptionService.instance.refresh(force: true),
+      label: 'üyelik planı',
+    );
 
     final portfolioFuture = _loadPortfolio();
     final transactionsFuture = _ignoreFailure(
@@ -90,7 +95,7 @@ class AppStartupCoordinator {
       label: 'günlük portföy kapanışı',
     );
 
-    await Future.wait<void>([profileFuture, transactionsFuture]);
+    await Future.wait<void>([profileFuture, planFuture, transactionsFuture]);
   }
 
   Future<List<PortfolioItem>> _loadPortfolio() async {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
 import '../../models/portfolio_item.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/portfolio_valuation_service.dart';
@@ -21,9 +22,31 @@ String _categoryKey(String type) {
   return normalized.isEmpty ? 'diğer' : normalized;
 }
 
-String _categoryLabel(String type) {
+String _categoryLabel(BuildContext context, String type) {
   final trimmed = type.trim();
-  if (trimmed.isEmpty) return 'Diğer';
+  if (trimmed.isEmpty) return context.l10n.other;
+  switch (trimmed.toLowerCase()) {
+    case 'altın':
+    case 'altin':
+    case 'gold':
+      return context.l10n.gold;
+    case 'hisse':
+    case 'stock':
+      return context.l10n.stock;
+    case 'döviz':
+    case 'doviz':
+    case 'fx':
+      return context.l10n.foreignCurrency;
+    case 'kripto':
+    case 'crypto':
+      return context.l10n.crypto;
+    case 'emtia':
+    case 'commodity':
+      return context.l10n.commodity;
+    case 'fon':
+    case 'fund':
+      return context.l10n.fund;
+  }
   return '${trimmed.characters.first.toUpperCase()}${trimmed.characters.skip(1)}';
 }
 
@@ -95,7 +118,7 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Kâr / Zarar Detayı'),
+        title: Text(context.l10n.profitLossDetail),
         centerTitle: false,
         bottom: const ActiveProfileBar(),
       ),
@@ -109,19 +132,21 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
             }
 
             if (portfolioSnapshot.hasError && !portfolioSnapshot.hasData) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
-                child: SurfaceCard(child: Text('Portföy verisi alınamadı.')),
+              return Padding(
+                padding: const EdgeInsets.all(20),
+                child: SurfaceCard(
+                  child: Text(context.l10n.portfolioDataUnavailable),
+                ),
               );
             }
 
             final items = portfolioSnapshot.data ?? <PortfolioItem>[];
 
             if (items.isEmpty) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
+              return Padding(
+                padding: const EdgeInsets.all(20),
                 child: SurfaceCard(
-                  child: Text('Performansı gösterilecek varlık bulunmuyor.'),
+                  child: Text(context.l10n.noAssetsForPerformance),
                 ),
               );
             }
@@ -142,7 +167,7 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                 for (final item in valuation.items) {
                   categoryLabels.putIfAbsent(
                     _categoryKey(item.item.type),
-                    () => _categoryLabel(item.item.type),
+                    () => _categoryLabel(context, item.item.type),
                   );
                 }
                 final categoryEntries = categoryLabels.entries.toList()
@@ -185,8 +210,8 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                 );
                 final selectedCategoryLabel =
                     effectiveCategory == _allCategoriesKey
-                    ? 'Tümü'
-                    : categoryLabels[effectiveCategory] ?? 'Tümü';
+                    ? context.l10n.all
+                    : categoryLabels[effectiveCategory] ?? context.l10n.all;
 
                 final winners = valuation.items
                     .where(
@@ -214,7 +239,7 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                         children: [
                           Expanded(
                             child: _FilterChip(
-                              label: 'Tümü',
+                              label: context.l10n.all,
                               count: valuation.items.length,
                               selected: _filter == _PerformanceFilter.all,
                               onTap: () => setState(
@@ -225,7 +250,7 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: _FilterChip(
-                              label: 'Kazandıran',
+                              label: context.l10n.winners,
                               count: winners,
                               selected: _filter == _PerformanceFilter.winners,
                               onTap: () => setState(
@@ -236,7 +261,7 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: _FilterChip(
-                              label: 'Kaybettiren',
+                              label: context.l10n.losers,
                               count: losers,
                               selected: _filter == _PerformanceFilter.losers,
                               onTap: () => setState(
@@ -252,7 +277,7 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                         child: Row(
                           children: [
                             _CategoryChip(
-                              label: 'Tümü',
+                              label: context.l10n.all,
                               selected: effectiveCategory == _allCategoriesKey,
                               onTap: () => setState(
                                 () => _selectedCategory = _allCategoriesKey,
@@ -280,19 +305,19 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                       const SizedBox(height: 18),
                       Row(
                         children: [
-                          const Expanded(
+                          Expanded(
                             child: Text(
-                              'Varlık Performansı',
-                              style: TextStyle(
+                              context.l10n.assetPerformance,
+                              style: const TextStyle(
                                 color: Color(0xFF0F172A),
                                 fontSize: 19,
                                 fontWeight: FontWeight.w400,
                               ),
                             ),
                           ),
-                          const Text(
-                            'Fiyat',
-                            style: TextStyle(
+                          Text(
+                            context.l10n.price,
+                            style: const TextStyle(
                               color: Color(0xFF475569),
                               fontSize: 14,
                               fontWeight: FontWeight.w400,
@@ -301,13 +326,13 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                           const SizedBox(width: 3),
                           _SortIconButton(
                             icon: Icons.arrow_downward_rounded,
-                            tooltip: 'En yüksekten en düşüğe',
+                            tooltip: context.l10n.sortHighestToLowest,
                             selected: _sortDescending,
                             onTap: () => setState(() => _sortDescending = true),
                           ),
                           _SortIconButton(
                             icon: Icons.arrow_upward_rounded,
-                            tooltip: 'En düşükten en yükseğe',
+                            tooltip: context.l10n.sortLowestToHighest,
                             selected: !_sortDescending,
                             onTap: () =>
                                 setState(() => _sortDescending = false),
@@ -316,9 +341,9 @@ class _ProfitLossDetailPageState extends State<ProfitLossDetailPage> {
                       ),
                       const SizedBox(height: 10),
                       if (visibleItems.isEmpty)
-                        const SurfaceCard(
+                        SurfaceCard(
                           child: Text(
-                            'Bu filtreye uygun varlık bulunmuyor.',
+                            context.l10n.noAssetsForFilter,
                             textAlign: TextAlign.center,
                           ),
                         )
@@ -429,9 +454,9 @@ class _ProfitLossSummary extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Toplam Kâr / Zarar',
-            style: TextStyle(
+          Text(
+            context.l10n.totalProfitLoss,
+            style: const TextStyle(
               color: Color(0xFF64748B),
               fontWeight: FontWeight.w400,
               fontSize: 14,
@@ -457,7 +482,9 @@ class _ProfitLossSummary extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'Güncel portföy değeri ${formatCurrency(valuation.totalValue)}',
+            context.l10n.currentPortfolioValue(
+              formatCurrency(valuation.totalValue),
+            ),
             style: const TextStyle(
               color: Color(0xFF475569),
               fontWeight: FontWeight.w400,
@@ -645,12 +672,12 @@ class _CategorySummaryCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 _SummaryValueLine(
-                  label: 'Maliyet',
+                  label: context.l10n.cost,
                   value: formatCurrency(summary.totalCost, baseCurrency),
                 ),
                 const SizedBox(height: 4),
                 _SummaryValueLine(
-                  label: 'Güncel',
+                  label: context.l10n.current,
                   value: formatCurrency(summary.currentValue, baseCurrency),
                 ),
               ],
@@ -782,13 +809,17 @@ class _PerformanceTile extends StatelessWidget {
                     TextSpan(
                       children: [
                         TextSpan(
-                          text: '${formatQuantity(item.quantity)} adet',
+                          text: context.l10n.quantityWithUnit(
+                            formatQuantity(item.quantity),
+                          ),
                           style: const TextStyle(
                             color: Color(0xFF0369A1),
                             fontWeight: FontWeight.w400,
                           ),
                         ),
-                        TextSpan(text: ' • ${item.type}'),
+                        TextSpan(
+                          text: ' • ${_categoryLabel(context, item.type)}',
+                        ),
                       ],
                     ),
                     maxLines: 1,
@@ -811,7 +842,7 @@ class _PerformanceTile extends StatelessWidget {
                   Text(
                     valuation.hasLivePrice
                         ? '${valuation.profitLossInBaseCurrency >= 0 ? '+' : ''}${formatCurrency(valuation.profitLossInBaseCurrency)}'
-                        : 'Canlı fiyat yok',
+                        : context.l10n.livePriceUnavailable,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.right,
@@ -834,9 +865,9 @@ class _PerformanceTile extends StatelessWidget {
                       ),
                     )
                   else
-                    const Text(
-                      'Hesaplanamadı',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.couldNotCalculate,
+                      style: const TextStyle(
                         color: Color(0xFF94A3B8),
                         fontWeight: FontWeight.w400,
                         fontSize: 10.5,

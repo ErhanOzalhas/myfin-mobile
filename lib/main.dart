@@ -5,11 +5,14 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 import 'firebase_options.dart';
 import 'screens/splash_page.dart';
+import 'services/app_locale_service.dart';
 import 'services/price_alert_service.dart';
 import 'services/portfolio_valuation_service.dart';
+import 'services/revenue_cat_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await AppLocaleService.instance.initialize();
   runApp(const _MyFinBootstrapApp());
 }
 
@@ -51,6 +54,11 @@ class _MyFinBootstrapAppState extends State<_MyFinBootstrapApp> {
           options: DefaultFirebaseOptions.currentPlatform,
         );
       }
+
+      await _initializeOptionalService(
+        'RevenueCat',
+        RevenueCatService.instance.initialize,
+      );
 
       try {
         FirebaseFirestore.instance.settings = const Settings(

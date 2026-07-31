@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/portfolio_rebuild_service.dart';
 import '../../utils/myfin_formatters.dart';
 import '../../widgets/common/icon_box.dart';
+import '../../widgets/common/myfin_date_range_sheet.dart';
 import '../../widgets/common/surface_card.dart';
 import '../../widgets/navigation/myfin_bottom_nav.dart';
 import 'transaction_detail_page.dart';
@@ -102,24 +104,6 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
     return !date.isBefore(start) && !date.isAfter(end);
   }
 
-  String get _periodSummary {
-    switch (_period) {
-      case _HistoryPeriod.sevenDays:
-        return 'Son 7 günde';
-      case _HistoryPeriod.oneMonth:
-        return '1 ay içinde';
-      case _HistoryPeriod.threeMonths:
-        return '3 ay içinde';
-      case _HistoryPeriod.sixMonths:
-        return '6 ay içinde';
-      case _HistoryPeriod.custom:
-        final range = _customRange;
-        return range == null
-            ? 'Özel tarih aralığında'
-            : '${_plainDate(range.start)} – ${_plainDate(range.end)} arasında';
-    }
-  }
-
   Future<void> _selectPeriod(_HistoryPeriod period) async {
     if (period != _HistoryPeriod.custom) {
       setState(() => _period = period);
@@ -130,7 +114,7 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
       isScrollControlled: true,
       barrierColor: Colors.black.withValues(alpha: .62),
       backgroundColor: Colors.transparent,
-      builder: (_) => _TurkishDateRangeSheet(initialRange: _customRange),
+      builder: (_) => MyFinDateRangeSheet(initialRange: _customRange),
     );
     if (!mounted || range == null) return;
     setState(() {
@@ -146,8 +130,8 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
         leading: const MyFinBackButton(),
         title: Text(
           widget.symbolFilter == null || widget.symbolFilter!.isEmpty
-              ? 'İşlem Geçmişi'
-              : '${widget.symbolFilter} İşlem Geçmişi',
+              ? context.l10n.transactionHistory
+              : '${widget.symbolFilter} ${context.l10n.transactionHistory}',
         ),
         centerTitle: false,
         bottom: const ActiveProfileBar(),
@@ -177,8 +161,10 @@ class _TransactionHistoryPageState extends State<TransactionHistoryPage> {
                 SurfaceCard(
                   child: Text(
                     visibleDocs.isEmpty
-                        ? '$_periodSummary işlem kaydı bulunamadı.'
-                        : '$_periodSummary ${visibleDocs.length} işlem kaydı bulundu.',
+                        ? context.l10n.noTransactionRecords
+                        : context.l10n.transactionRecordsFound(
+                            visibleDocs.length,
+                          ),
                     style: const TextStyle(
                       color: Colors.black54,
                       fontWeight: FontWeight.w400,
@@ -218,12 +204,12 @@ class _PeriodSelector extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const periods = <(_HistoryPeriod, String)>[
-      (_HistoryPeriod.sevenDays, '7 Gün'),
-      (_HistoryPeriod.oneMonth, '1 Ay'),
-      (_HistoryPeriod.threeMonths, '3 Ay'),
-      (_HistoryPeriod.sixMonths, '6 Ay'),
-      (_HistoryPeriod.custom, 'Özel'),
+    final periods = <(_HistoryPeriod, String)>[
+      (_HistoryPeriod.sevenDays, context.l10n.sevenDays),
+      (_HistoryPeriod.oneMonth, context.l10n.oneMonth),
+      (_HistoryPeriod.threeMonths, context.l10n.threeMonths),
+      (_HistoryPeriod.sixMonths, context.l10n.sixMonths),
+      (_HistoryPeriod.custom, context.l10n.custom),
     ];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
@@ -272,193 +258,6 @@ class _PeriodSelector extends StatelessWidget {
   }
 }
 
-class _TurkishDateRangeSheet extends StatefulWidget {
-  final DateTimeRange? initialRange;
-
-  const _TurkishDateRangeSheet({this.initialRange});
-
-  @override
-  State<_TurkishDateRangeSheet> createState() => _TurkishDateRangeSheetState();
-}
-
-class _TurkishDateRangeSheetState extends State<_TurkishDateRangeSheet> {
-  DateTime? _start;
-  DateTime? _end;
-
-  @override
-  void initState() {
-    super.initState();
-    _start = widget.initialRange?.start;
-    _end = widget.initialRange?.end;
-  }
-
-  void _selectDay(DateTime date) {
-    setState(() {
-      if (_start == null || _end != null || date.isBefore(_start!)) {
-        _start = date;
-        _end = null;
-      } else {
-        _end = date;
-      }
-    });
-  }
-
-  String _dateLabel(DateTime? date) {
-    if (date == null) return 'Seçilmedi';
-    final day = date.day.toString().padLeft(2, '0');
-    final month = date.month.toString().padLeft(2, '0');
-    return '$day.$month.${date.year}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final now = DateTime.now();
-    return Container(
-      height: MediaQuery.sizeOf(context).height * .58,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(
-                color: const Color(0xFFD1D5DB),
-                borderRadius: BorderRadius.circular(99),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 10, 0),
-              child: Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Tarih Aralığı Seç',
-                      style: TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w400,
-                        color: Color(0xFF0F172A),
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(context),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _DateValue(
-                      label: 'Başlangıç',
-                      value: _dateLabel(_start),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _DateValue(label: 'Bitiş', value: _dateLabel(_end)),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Center(
-                child: SizedBox(
-                  width: 380,
-                  height: 310,
-                  child: Theme(
-                    data: _compactCalendarTheme(context),
-                    child: CalendarDatePicker(
-                      initialDate: _end ?? _start ?? now,
-                      firstDate: DateTime(2000),
-                      lastDate: now,
-                      onDateChanged: _selectDay,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 2, 20, 10),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _start != null && _end != null
-                      ? () => Navigator.pop(
-                          context,
-                          DateTimeRange(start: _start!, end: _end!),
-                        )
-                      : null,
-                  child: const Text('Tarih Aralığını Uygula'),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  ThemeData _compactCalendarTheme(BuildContext context) {
-    final base = Theme.of(context);
-    return base.copyWith(
-      datePickerTheme: base.datePickerTheme.copyWith(
-        headerHeadlineStyle: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w400,
-        ),
-        weekdayStyle: const TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w400,
-        ),
-        dayStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
-        yearStyle: const TextStyle(fontSize: 14),
-      ),
-    );
-  }
-}
-
-class _DateValue extends StatelessWidget {
-  final String label;
-  final String value;
-
-  const _DateValue({required this.label, required this.value});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF7F9FC),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: const TextStyle(fontSize: 10, color: Color(0xFF64748B)),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(fontWeight: FontWeight.w400, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _TransactionHistoryTile extends StatelessWidget {
   final Map<String, dynamic> data;
   final String formattedDate;
@@ -474,19 +273,17 @@ class _TransactionHistoryTile extends StatelessWidget {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('İşlemi Sil'),
-        content: const Text(
-          'Bu işlem kalıcı olarak silinecek.\n\nDevam etmek istiyor musunuz?',
-        ),
+        title: Text(dialogContext.l10n.deleteTransaction),
+        content: Text(dialogContext.l10n.deleteTransactionQuestion),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Vazgeç'),
+            child: Text(dialogContext.l10n.cancel),
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red.shade700),
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Sil'),
+            child: Text(dialogContext.l10n.delete),
           ),
         ],
       ),
@@ -498,7 +295,7 @@ class _TransactionHistoryTile extends StatelessWidget {
     if (!context.mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('İşlem silindi.')));
+    ).showSnackBar(SnackBar(content: Text(context.l10n.transactionDeleted)));
   }
 
   void _editTransaction(BuildContext context) {
@@ -598,7 +395,7 @@ class _TransactionHistoryTile extends StatelessWidget {
                             ),
                             TextSpan(
                               text:
-                                  ' • ${formatQuantity(quantity)} adet • Birim: ${formatCurrency(price, currency)} • $formattedDate',
+                                  ' • ${formatQuantity(quantity)} ${context.l10n.quantity} • ${context.l10n.unitPrice}: ${formatCurrency(price, currency)} • $formattedDate',
                             ),
                           ],
                         ),
@@ -626,9 +423,9 @@ class _TransactionHistoryTile extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
-                    const Text(
-                      'İşlem Tutarı',
-                      style: TextStyle(
+                    Text(
+                      context.l10n.transactionAmount,
+                      style: const TextStyle(
                         color: Colors.black45,
                         fontWeight: FontWeight.w400,
                         fontSize: 10,
@@ -649,9 +446,9 @@ class _TransactionHistoryTile extends StatelessWidget {
                     color: Color(0xFFF59E0B),
                   ),
                   const SizedBox(width: 4),
-                  const Text(
-                    'Düzenlendi',
-                    style: TextStyle(
+                  Text(
+                    context.l10n.cashMovementEdited,
+                    style: const TextStyle(
                       color: Colors.black45,
                       fontSize: 10,
                       fontWeight: FontWeight.w500,
@@ -660,7 +457,7 @@ class _TransactionHistoryTile extends StatelessWidget {
                   const Spacer(),
                 ],
                 _CompactAction(
-                  label: 'Görüntüle',
+                  label: context.l10n.view,
                   onTap: () => _viewTransaction(context),
                 ),
                 const Padding(
@@ -671,7 +468,7 @@ class _TransactionHistoryTile extends StatelessWidget {
                   ),
                 ),
                 _CompactAction(
-                  label: 'Düzenle',
+                  label: context.l10n.edit,
                   onTap: () => _editTransaction(context),
                 ),
                 const Padding(
@@ -682,7 +479,7 @@ class _TransactionHistoryTile extends StatelessWidget {
                   ),
                 ),
                 _CompactAction(
-                  label: 'Sil',
+                  label: context.l10n.delete,
                   color: const Color(0xFFDC2626),
                   onTap: () => _deleteTransaction(context),
                 ),

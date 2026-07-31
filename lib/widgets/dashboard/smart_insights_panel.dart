@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 
 class SmartInsightsPanel extends StatelessWidget {
   const SmartInsightsPanel({
@@ -133,7 +134,7 @@ class SmartInsightsPanel extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          'Güven $confidence%',
+                          context.l10n.confidencePercent(confidence),
                           style: TextStyle(
                             color: color,
                             fontSize: 11,

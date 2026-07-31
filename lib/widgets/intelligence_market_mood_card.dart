@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../l10n/l10n.dart';
 import '../models/market_mood.dart';
 
 class IntelligenceMarketMoodCard extends StatelessWidget {
@@ -47,21 +48,24 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
                 child: Icon(Icons.public_rounded, color: color, size: 20),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Market Mood',
-                      style: TextStyle(
+                      context.l10n.marketMood,
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     SizedBox(height: 2),
                     Text(
-                      'Küresel ve yerel piyasa risk iştahı',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      context.l10n.marketRiskAppetite,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                      ),
                     ),
                   ],
                 ),
@@ -76,9 +80,9 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           if (data == null)
-            const Text(
-              'Piyasa göstergeleri yükleniyor...',
-              style: TextStyle(color: Color(0xFF64748B)),
+            Text(
+              context.l10n.marketIndicatorsLoading,
+              style: const TextStyle(color: Color(0xFF64748B)),
             )
           else ...[
             Row(
@@ -111,7 +115,7 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    data.label,
+                    _labelFor(context, data.regime),
                     style: TextStyle(
                       color: color,
                       fontSize: 12,
@@ -136,31 +140,31 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _Metric(
-                    label: 'Piyasa genişliği',
+                    label: context.l10n.marketBreadth,
                     value: '%${(data.breadth * 100).round()}',
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _Metric(
-                    label: 'Veri güveni',
+                    label: context.l10n.dataConfidence,
                     value: '%${data.confidence}',
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _Metric(
-                    label: 'Kapsam',
-                    value: '${data.observationCount} gösterge',
+                    label: context.l10n.coverage,
+                    value: context.l10n.indicatorCount(data.observationCount),
                   ),
                 ),
               ],
             ),
             if (data.drivers.isNotEmpty) ...[
               const SizedBox(height: 16),
-              const Text(
-                'Öne çıkan göstergeler',
-                style: TextStyle(
+              Text(
+                context.l10n.featuredIndicators,
+                style: const TextStyle(
                   fontSize: 12,
                   color: Color(0xFF64748B),
                   fontWeight: FontWeight.w600,
@@ -212,7 +216,9 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
-                  '${data.rejectedIndicators.join(', ')} için anormal günlük veri algılandı; skora dahil edilmedi.',
+                  context.l10n.anomalousDataExcluded(
+                    data.rejectedIndicators.join(', '),
+                  ),
                   style: const TextStyle(
                     color: Color(0xFF9A3412),
                     fontSize: 10,
@@ -224,8 +230,8 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               data.confidence < 50
-                  ? 'Veri kapsamı sınırlı; sonuç ön değerlendirme niteliğindedir.'
-                  : 'BIST, küresel endeksler, kripto, altın ve kur sinyallerinden hesaplanır.',
+                  ? context.l10n.limitedDataNotice
+                  : context.l10n.marketMoodMethod,
               style: const TextStyle(
                 color: Color(0xFF64748B),
                 fontSize: 11,
@@ -246,6 +252,16 @@ class IntelligenceMarketMoodCard extends StatelessWidget {
     MarketMoodRegime.riskOff => const Color(0xFFDC2626),
     MarketMoodRegime.insufficient || null => const Color(0xFF64748B),
   };
+
+  String _labelFor(BuildContext context, MarketMoodRegime regime) =>
+      switch (regime) {
+        MarketMoodRegime.strongRiskOn => context.l10n.strongRiskAppetite,
+        MarketMoodRegime.riskOn => context.l10n.riskAppetite,
+        MarketMoodRegime.neutral => context.l10n.neutral,
+        MarketMoodRegime.cautious => context.l10n.cautious,
+        MarketMoodRegime.riskOff => context.l10n.riskOff,
+        MarketMoodRegime.insufficient => context.l10n.insufficientData,
+      };
 }
 
 class _ImpactBadge extends StatelessWidget {

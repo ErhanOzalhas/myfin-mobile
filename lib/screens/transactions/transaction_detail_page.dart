@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
 
+import '../../l10n/l10n.dart';
 import '../../repositories/portfolio_repository.dart';
 import '../../services/portfolio_rebuild_service.dart';
 import '../../utils/myfin_formatters.dart';
@@ -50,9 +51,9 @@ class TransactionDetailPage extends StatelessWidget {
     final currency = (data['currency'] ?? 'TRY').toString();
     final cashFlowMode = data['cashFlowMode']?.toString();
     final paymentSource = switch (cashFlowMode) {
-      'cash' => 'TL Nakit',
-      'external' => 'Dış Kaynak',
-      _ => 'Belirtilmemiş',
+      'cash' => context.l10n.tryCashSource,
+      'external' => context.l10n.externalSource,
+      _ => context.l10n.unspecified,
     };
     final note = (data['note'] ?? '').toString();
     final latestChange = _latestChange;
@@ -67,7 +68,7 @@ class TransactionDetailPage extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('İşlem Detayı'),
+        title: Text(context.l10n.transactionDetail),
         bottom: const ActiveProfileBar(),
       ),
       body: SafeArea(
@@ -99,21 +100,28 @@ class TransactionDetailPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 18),
                   ReportRow(
-                    label: 'Adet / Miktar',
+                    label: context.l10n.quantity,
                     value: formatQuantity(quantity),
                   ),
                   ReportRow(
-                    label: 'Birim Fiyat',
+                    label: context.l10n.unitPrice,
                     value: formatCurrency(price, currency),
                   ),
                   ReportRow(
-                    label: 'İşlem Tutarı',
+                    label: context.l10n.transactionAmount,
                     value: formatCurrency(total, currency),
                   ),
-                  ReportRow(label: 'Para Birimi', value: currency),
-                  ReportRow(label: 'Ödeme Kaynağı', value: paymentSource),
-                  ReportRow(label: 'İşlem Tarihi', value: formattedDate),
-                  if (note.isNotEmpty) ReportRow(label: 'Not', value: note),
+                  ReportRow(label: context.l10n.currency, value: currency),
+                  ReportRow(
+                    label: context.l10n.paymentSource,
+                    value: paymentSource,
+                  ),
+                  ReportRow(
+                    label: context.l10n.transactionDate,
+                    value: formattedDate,
+                  ),
+                  if (note.isNotEmpty)
+                    ReportRow(label: context.l10n.note, value: note),
                 ],
               ),
             ),
@@ -139,7 +147,7 @@ class TransactionDetailPage extends StatelessWidget {
                 );
               },
               icon: const Icon(Icons.edit_rounded),
-              label: const Text('İşlemi Düzenle'),
+              label: Text(context.l10n.editTransaction),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
@@ -147,18 +155,16 @@ class TransactionDetailPage extends StatelessWidget {
                 final result = await showDialog<bool>(
                   context: context,
                   builder: (_) => AlertDialog(
-                    title: const Text('İşlemi Sil'),
-                    content: const Text(
-                      'Bu işlem kalıcı olarak silinecek.\n\nDevam etmek istiyor musun?',
-                    ),
+                    title: Text(context.l10n.deleteTransaction),
+                    content: Text(context.l10n.deleteTransactionQuestion),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(context, false),
-                        child: const Text('Vazgeç'),
+                        child: Text(context.l10n.cancel),
                       ),
                       FilledButton(
                         onPressed: () => Navigator.pop(context, true),
-                        child: const Text('Sil'),
+                        child: Text(context.l10n.delete),
                       ),
                     ],
                   ),
@@ -173,14 +179,14 @@ class TransactionDetailPage extends StatelessWidget {
 
                 if (!context.mounted) return;
 
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(const SnackBar(content: Text('İşlem silindi.')));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(context.l10n.transactionDeleted)),
+                );
 
                 Navigator.of(context).pop();
               },
               icon: const Icon(Icons.delete_outline_rounded),
-              label: const Text('İşlemi Sil'),
+              label: Text(context.l10n.deleteTransaction),
             ),
           ],
         ),
@@ -214,22 +220,25 @@ class _TransactionChangeHistoryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Değişiklik Geçmişi',
-            style: TextStyle(
+          Text(
+            context.l10n.changeHistory,
+            style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w400,
               color: Color(0xFF0F172A),
             ),
           ),
           const SizedBox(height: 16),
-          ReportRow(label: 'Son düzenleme', value: formatTimestamp(editedAt)),
+          ReportRow(
+            label: context.l10n.lastEdit,
+            value: formatTimestamp(editedAt),
+          ),
           if (change == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 4),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
               child: Text(
-                'Bu işlem düzenlendi. Önceki değişiklik ayrıntısı kaydedilmemiş.',
-                style: TextStyle(
+                context.l10n.editedWithoutHistory,
+                style: const TextStyle(
                   color: Color(0xFF64748B),
                   fontWeight: FontWeight.w400,
                   height: 1.35,
@@ -237,26 +246,29 @@ class _TransactionChangeHistoryCard extends StatelessWidget {
               ),
             )
           else
-            ..._buildVersionCards(change),
+            ..._buildVersionCards(context, change),
         ],
       ),
     );
   }
 
-  List<Widget> _buildVersionCards(Map<String, dynamic> change) {
+  List<Widget> _buildVersionCards(
+    BuildContext context,
+    Map<String, dynamic> change,
+  ) {
     final before = Map<String, dynamic>.from(change['before'] as Map? ?? {});
     final after = Map<String, dynamic>.from(change['after'] as Map? ?? {});
     return [
       const SizedBox(height: 6),
       _TransactionVersionCard(
-        title: 'İşlemin Önceki Hali',
+        title: context.l10n.previousTransactionVersion,
         data: before,
         color: const Color(0xFFF59E0B),
         formatTimestamp: formatTimestamp,
       ),
       const SizedBox(height: 12),
       _TransactionVersionCard(
-        title: 'İşlemin Yeni Hali',
+        title: context.l10n.newTransactionVersion,
         data: after,
         color: const Color(0xFF0284C7),
         formatTimestamp: formatTimestamp,
@@ -307,21 +319,25 @@ class _TransactionVersionCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 10),
-          _VersionRow(label: 'İşlem türü', value: type),
-          _VersionRow(label: 'Adet / Miktar', value: formatQuantity(quantity)),
+          _VersionRow(label: context.l10n.transactionType, value: type),
           _VersionRow(
-            label: 'Birim fiyat',
+            label: context.l10n.quantity,
+            value: formatQuantity(quantity),
+          ),
+          _VersionRow(
+            label: context.l10n.unitPrice,
             value: formatCurrency(price, currency),
           ),
           _VersionRow(
-            label: 'İşlem tutarı',
+            label: context.l10n.transactionAmount,
             value: formatCurrency(total, currency),
           ),
           _VersionRow(
-            label: 'İşlem tarihi',
+            label: context.l10n.transactionDate,
             value: formatTimestamp(data['transactionDate']),
           ),
-          if (note.isNotEmpty) _VersionRow(label: 'Not', value: note),
+          if (note.isNotEmpty)
+            _VersionRow(label: context.l10n.note, value: note),
         ],
       ),
     );

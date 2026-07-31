@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:myfin_mobile/widgets/profile/active_profile_bar.dart';
 import 'package:myfin_mobile/widgets/navigation/myfin_back_button.dart';
+import '../../l10n/l10n.dart';
 import '../transactions/transaction_entry_page.dart';
 import '../performance/profit_loss_detail_page.dart';
 import '../../models/portfolio_item.dart';
@@ -10,7 +11,9 @@ import '../../repositories/portfolio_repository.dart';
 import '../../services/portfolio_valuation_service.dart';
 import '../../services/portfolio_profile_service.dart';
 import '../../services/report_export_service.dart';
+import '../../services/subscription_service.dart';
 import '../../utils/myfin_formatters.dart';
+import '../../utils/premium_gate.dart';
 import '../../widgets/common/empty_state_line.dart';
 import '../../widgets/common/icon_box.dart';
 import '../../widgets/common/section_title.dart';
@@ -70,6 +73,24 @@ String _portfolioCategoryLabel(String type) {
   }
 }
 
+String _localizedPortfolioCategory(BuildContext context, String type) {
+  return switch (_normalizedPortfolioCategory(type)) {
+    'altin' => context.l10n.gold,
+    'hisse' => context.l10n.stock,
+    'doviz' => context.l10n.foreignCurrency,
+    'kripto' => context.l10n.crypto,
+    'fon' => context.l10n.fund,
+    'endeks' => context.l10n.index,
+    'emtia' => context.l10n.commodity,
+    _ =>
+      type == 'Tümü'
+          ? context.l10n.all
+          : type.trim().isEmpty || type == 'Diğer'
+          ? context.l10n.other
+          : type.trim(),
+  };
+}
+
 enum _AssetSort {
   nameAsc,
   nameDesc,
@@ -79,20 +100,20 @@ enum _AssetSort {
   costAsc,
 }
 
-String _assetSortLabel(_AssetSort sort) {
+String _assetSortLabel(BuildContext context, _AssetSort sort) {
   switch (sort) {
     case _AssetSort.nameAsc:
       return 'A – Z';
     case _AssetSort.nameDesc:
       return 'Z – A';
     case _AssetSort.quantityDesc:
-      return 'Adet ↓';
+      return context.l10n.quantityDescending;
     case _AssetSort.quantityAsc:
-      return 'Adet ↑';
+      return context.l10n.quantityAscending;
     case _AssetSort.costDesc:
-      return 'Maliyet ↓';
+      return context.l10n.costDescending;
     case _AssetSort.costAsc:
-      return 'Maliyet ↑';
+      return context.l10n.costAscending;
   }
 }
 
@@ -303,11 +324,20 @@ class _PortfolioPageState extends State<PortfolioPage>
   }
 
   Future<void> _exportReport(ReportFileType type) async {
+    final plan = await SubscriptionService.instance.refresh(force: true);
+    if (!mounted) return;
+    if (!plan.isPremium) {
+      await showPremiumPaywall(
+        context,
+        reason: context.l10n.premiumReportRequired,
+      );
+      return;
+    }
     final valuation = _lastValuation;
     if (valuation == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Rapor için portföy verisi bekleniyor.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(context.l10n.reportDataWaiting)));
       return;
     }
     final box = context.findRenderObject() as RenderBox?;
@@ -322,9 +352,11 @@ class _PortfolioPageState extends State<PortfolioPage>
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Rapor oluşturulamadı: $error')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${context.l10n.reportCouldNotBeCreated}: $error'),
+        ),
+      );
     }
   }
 
@@ -333,12 +365,12 @@ class _PortfolioPageState extends State<PortfolioPage>
     return Scaffold(
       appBar: AppBar(
         leading: const MyFinBackButton(),
-        title: const Text('Portföy'),
+        title: Text(context.l10n.portfolio),
         actions: [
           PopupMenuButton<ReportFileType>(
-            tooltip: 'Rapor oluştur',
+            tooltip: context.l10n.reportCreate,
             onSelected: _exportReport,
-            itemBuilder: (_) => const [
+            itemBuilder: (_) => [
               PopupMenuItem(
                 value: ReportFileType.pdf,
                 child: Row(
@@ -348,7 +380,7 @@ class _PortfolioPageState extends State<PortfolioPage>
                       color: Color(0xFF076b8c),
                     ),
                     SizedBox(width: 12),
-                    Text('PDF Raporu'),
+                    Text(context.l10n.pdfReport),
                   ],
                 ),
               ),
@@ -358,34 +390,34 @@ class _PortfolioPageState extends State<PortfolioPage>
                   children: [
                     Icon(Icons.table_chart_rounded, color: Color(0xFF16A34A)),
                     SizedBox(width: 12),
-                    Text('Excel Raporu'),
+                    Text(context.l10n.excelReport),
                   ],
                 ),
               ),
             ],
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.only(left: 6, right: 12),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    'Rapor oluştur',
-                    style: TextStyle(
+                    context.l10n.reportCreate,
+                    style: const TextStyle(
                       fontFamily: 'Inter',
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
                       color: Color(0xFF087EA4),
                     ),
                   ),
-                  SizedBox(width: 1),
-                  Icon(
+                  const SizedBox(width: 1),
+                  const Icon(
                     Icons.chevron_right_rounded,
                     size: 17,
                     color: Color(0xFF087EA4),
                   ),
-                  SizedBox(width: 5),
-                  Icon(Icons.ios_share_rounded),
+                  const SizedBox(width: 5),
+                  const Icon(Icons.ios_share_rounded),
                 ],
               ),
             ),
@@ -405,11 +437,11 @@ class _PortfolioPageState extends State<PortfolioPage>
             if (snapshot.hasError && !snapshot.hasData) {
               return ListView(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-                children: const [
+                children: [
                   SurfaceCard(
                     child: Text(
-                      'Portföy verisi alınırken bir hata oluştu.',
-                      style: TextStyle(fontWeight: FontWeight.w400),
+                      context.l10n.portfolioLoadError,
+                      style: const TextStyle(fontWeight: FontWeight.w400),
                     ),
                   ),
                 ],
@@ -440,9 +472,9 @@ class _PortfolioPageState extends State<PortfolioPage>
                   children: [
                     _PortfolioSectionHeader(
                       icon: Icons.account_balance_wallet_rounded,
-                      title: 'Varlıklarım',
+                      title: context.l10n.myAssets,
                       actionLabel:
-                          '${valuation?.assetCount ?? items.length} Varlık',
+                          '${valuation?.assetCount ?? items.length} ${context.l10n.asset}',
                       onActionTap: () {
                         Navigator.push(
                           context,
@@ -467,9 +499,9 @@ class _PortfolioPageState extends State<PortfolioPage>
                       CashSummaryCard(investmentValue: valuation.totalValue),
                     ],
                     const SizedBox(height: 18),
-                    const _PortfolioSectionHeader(
+                    _PortfolioSectionHeader(
                       icon: Icons.donut_large_rounded,
-                      title: 'Portföy Dağılımı',
+                      title: context.l10n.portfolioDistribution,
                     ),
                     const SizedBox(height: 8),
                     _DistributionCard(
@@ -485,12 +517,12 @@ class _PortfolioPageState extends State<PortfolioPage>
                         setState(() => _searchText = value);
                       },
                       decoration: InputDecoration(
-                        hintText: 'Varlık ara...',
+                        hintText: context.l10n.searchAsset,
                         prefixIcon: const Icon(Icons.search_rounded),
                         suffixIcon: _searchText.isEmpty
                             ? null
                             : IconButton(
-                                tooltip: 'Temizle',
+                                tooltip: context.l10n.clear,
                                 onPressed: () {
                                   _searchController.clear();
                                   setState(() => _searchText = '');
@@ -544,10 +576,10 @@ class _PortfolioPageState extends State<PortfolioPage>
                           summarySnapshot.connectionState ==
                           ConnectionState.waiting,
                       emptyMessage: _searchText.trim().isNotEmpty
-                          ? 'Aramana uygun varlık bulunamadı.'
+                          ? context.l10n.noMatchingAssets
                           : _selectedCategory == 'Tümü'
-                          ? 'Henüz portföy varlığı yok.'
-                          : '$_selectedCategory kategorisinde varlık bulunamadı.',
+                          ? context.l10n.noPortfolioAssets
+                          : context.l10n.noAssetsInCategory,
                     ),
                   ],
                 );
@@ -565,7 +597,7 @@ class _PortfolioPageState extends State<PortfolioPage>
           );
         },
         icon: const Icon(Icons.add_rounded),
-        label: const Text('Yeni İşlem'),
+        label: Text(context.l10n.newTransaction),
       ),
       bottomNavigationBar: widget.showBottomNav
           ? const MyFinBottomNav(selectedIndex: 1)
@@ -736,7 +768,7 @@ class _DistributionProgressRow extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    segment.label,
+                    _localizedPortfolioCategory(context, segment.label),
                     style: const TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w400,
@@ -874,7 +906,7 @@ class _DistributionFilterRow extends StatelessWidget {
                 const SizedBox(width: 9),
                 Expanded(
                   child: Text(
-                    segment.label,
+                    _localizedPortfolioCategory(context, segment.label),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w400,
@@ -968,7 +1000,7 @@ class _PortfolioCategoryFilters extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
                   showCheckmark: false,
-                  label: Text(category),
+                  label: Text(_localizedPortfolioCategory(context, category)),
                   selected: selected,
                   onSelected: (_) => onSelected(category),
                   selectedColor: const Color(0xFF0F73C5),
@@ -1005,10 +1037,10 @@ class _AssetsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        const Expanded(
+        Expanded(
           child: Text(
-            'Varlıklar',
-            style: TextStyle(
+            context.l10n.assetsTitle,
+            style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w400,
               color: Color(0xFF0F172A),
@@ -1016,12 +1048,12 @@ class _AssetsHeader extends StatelessWidget {
           ),
         ),
         PopupMenuButton<_AssetSort>(
-          tooltip: 'Sıralama seç',
+          tooltip: context.l10n.selectSort,
           initialValue: sort,
           onSelected: onSortSelected,
           position: PopupMenuPosition.under,
-          itemBuilder: (context) => const [
-            PopupMenuItem(
+          itemBuilder: (context) => [
+            const PopupMenuItem(
               height: 44,
               value: _AssetSort.nameAsc,
               child: _SortMenuLabel(
@@ -1029,7 +1061,7 @@ class _AssetsHeader extends StatelessWidget {
                 text: 'A – Z',
               ),
             ),
-            PopupMenuItem(
+            const PopupMenuItem(
               height: 44,
               value: _AssetSort.nameDesc,
               child: _SortMenuLabel(
@@ -1037,13 +1069,13 @@ class _AssetsHeader extends StatelessWidget {
                 text: 'Z – A',
               ),
             ),
-            PopupMenuDivider(height: 8),
+            const PopupMenuDivider(height: 8),
             PopupMenuItem(
               height: 44,
               value: _AssetSort.quantityDesc,
               child: _SortMenuLabel(
                 icon: Icons.south_rounded,
-                text: 'Adet yüksek',
+                text: context.l10n.quantityDescending,
               ),
             ),
             PopupMenuItem(
@@ -1051,16 +1083,16 @@ class _AssetsHeader extends StatelessWidget {
               value: _AssetSort.quantityAsc,
               child: _SortMenuLabel(
                 icon: Icons.north_rounded,
-                text: 'Adet düşük',
+                text: context.l10n.quantityAscending,
               ),
             ),
-            PopupMenuDivider(height: 8),
+            const PopupMenuDivider(height: 8),
             PopupMenuItem(
               height: 44,
               value: _AssetSort.costDesc,
               child: _SortMenuLabel(
                 icon: Icons.south_rounded,
-                text: 'Maliyet yüksek',
+                text: context.l10n.costDescending,
               ),
             ),
             PopupMenuItem(
@@ -1068,7 +1100,7 @@ class _AssetsHeader extends StatelessWidget {
               value: _AssetSort.costAsc,
               child: _SortMenuLabel(
                 icon: Icons.north_rounded,
-                text: 'Maliyet düşük',
+                text: context.l10n.costAscending,
               ),
             ),
           ],
@@ -1076,7 +1108,7 @@ class _AssetsHeader extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: () {},
               icon: const Icon(Icons.swap_vert_rounded, size: 19),
-              label: Text(_assetSortLabel(sort)),
+              label: Text(_assetSortLabel(context, sort)),
             ),
           ),
         ),
@@ -1198,7 +1230,7 @@ class _SelectedCategorySummary extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              snapshot.category,
+              _localizedPortfolioCategory(context, snapshot.category),
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w400,
@@ -1208,20 +1240,20 @@ class _SelectedCategorySummary extends StatelessWidget {
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
+            children: [
               Text(
-                'Maliyet',
-                style: TextStyle(
+                context.l10n.cost,
+                style: const TextStyle(
                   fontSize: 12,
                   height: 1.15,
                   fontWeight: FontWeight.w400,
                   color: Color(0xFF475569),
                 ),
               ),
-              SizedBox(height: 3),
+              const SizedBox(height: 3),
               Text(
-                'Güncel',
-                style: TextStyle(
+                context.l10n.current,
+                style: const TextStyle(
                   fontSize: 12,
                   height: 1.15,
                   fontWeight: FontWeight.w400,
@@ -1331,9 +1363,9 @@ class _PortfolioSummaryCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Güncel Değer',
-            style: TextStyle(
+          Text(
+            context.l10n.currentValue,
+            style: const TextStyle(
               fontSize: 13,
               color: Color(0xFF64748B),
               fontWeight: FontWeight.w400,
@@ -1371,7 +1403,7 @@ class _PortfolioSummaryCard extends StatelessWidget {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      _offlineValueLabel(summary.updatedAt),
+                      _offlineValueLabel(context, summary.updatedAt),
                       style: const TextStyle(
                         color: Color(0xFF92400E),
                         fontSize: 10,
@@ -1462,10 +1494,10 @@ class _PortfolioSummaryCard extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Maliyet',
-                  style: TextStyle(
+                  context.l10n.cost,
+                  style: const TextStyle(
                     fontSize: 13,
                     color: Color(0xFF0F3A5D),
                     fontWeight: FontWeight.w400,
@@ -1489,14 +1521,14 @@ class _PortfolioSummaryCard extends StatelessWidget {
     );
   }
 
-  String _offlineValueLabel(DateTime? updatedAt) {
-    if (updatedAt == null) return 'Canlı fiyat bekleniyor';
+  String _offlineValueLabel(BuildContext context, DateTime? updatedAt) {
+    if (updatedAt == null) return context.l10n.priceLoading;
     final local = updatedAt.toLocal();
     final day = local.day.toString().padLeft(2, '0');
     final month = local.month.toString().padLeft(2, '0');
     final hour = local.hour.toString().padLeft(2, '0');
     final minute = local.minute.toString().padLeft(2, '0');
-    return 'Son kayıtlı değer • $day.$month $hour:$minute';
+    return '${context.l10n.lastUpdate} • $day.$month $hour:$minute';
   }
 }
 
@@ -1579,10 +1611,10 @@ class _PortfolioList extends StatelessWidget {
         }
 
         if (snapshot.hasError) {
-          return const SurfaceCard(
+          return SurfaceCard(
             child: Text(
-              'Portföy verisi alınırken bir hata oluştu.',
-              style: TextStyle(fontWeight: FontWeight.w400),
+              context.l10n.portfolioLoadError,
+              style: const TextStyle(fontWeight: FontWeight.w400),
             ),
           );
         }
@@ -1616,9 +1648,8 @@ class _PortfolioListContent extends StatelessWidget {
     if (items.isEmpty) {
       return SurfaceCard(
         child: Text(
-          emptyMessage ??
-              'Henüz portföy varlığı yok. Yeni İşlem butonuyla ilk varlığını ekleyebilirsin.',
-          style: TextStyle(fontWeight: FontWeight.w400),
+          emptyMessage ?? context.l10n.noPortfolioAssets,
+          style: const TextStyle(fontWeight: FontWeight.w400),
         ),
       );
     }
@@ -1722,7 +1753,8 @@ class _PortfolioAssetTile extends StatelessWidget {
                       TextSpan(
                         children: [
                           TextSpan(
-                            text: '${formatQuantity(item.quantity)} adet',
+                            text:
+                                '${formatQuantity(item.quantity)} ${context.l10n.quantity}',
                             style: const TextStyle(
                               color: Color(0xFF0369A1),
                               fontWeight: FontWeight.w400,
@@ -1741,7 +1773,7 @@ class _PortfolioAssetTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Alış: ${formatCurrency(item.averagePrice, item.currency)}',
+                      '${context.l10n.buy}: ${formatCurrency(item.averagePrice, item.currency)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1760,7 +1792,9 @@ class _PortfolioAssetTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      hasLivePrice ? 'Güncel Değer' : 'Maliyet',
+                      hasLivePrice
+                          ? context.l10n.currentValue
+                          : context.l10n.cost,
                       style: const TextStyle(
                         color: Color(0xFF64748B),
                         fontWeight: FontWeight.w400,
@@ -1787,10 +1821,10 @@ class _PortfolioAssetTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       isLoading && valuation == null
-                          ? 'Fiyat alınıyor…'
+                          ? context.l10n.priceLoading
                           : hasLivePrice
                           ? '${profitLoss >= 0 ? '+' : ''}${formatCurrency(profitLoss)} • ${formatPercent(profitPercent)}'
-                          : 'Canlı fiyat yok',
+                          : context.l10n.noLivePrice,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.right,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/portfolio_profile.dart';
+import '../../l10n/l10n.dart';
 import '../../screens/settings/portfolio_profiles_page.dart';
 import '../../services/portfolio_profile_service.dart';
 import '../../utils/no_animation_route.dart';
@@ -47,7 +48,7 @@ class ActiveProfileBar extends StatelessWidget implements PreferredSizeWidget {
               }
 
               final color = Color(activeProfile?.colorValue ?? 0xFF0284C7);
-              final name = activeProfile?.name ?? 'Kişisel';
+              final name = activeProfile?.name ?? context.l10n.personal;
               return Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
@@ -75,7 +76,7 @@ class ActiveProfileBar extends StatelessWidget implements PreferredSizeWidget {
                               ),
                               const SizedBox(width: 5),
                               Text(
-                                'Aktif profil: ',
+                                '${context.l10n.activeProfileLabel} ',
                                 style: TextStyle(
                                   color: color.withValues(alpha: .72),
                                   fontSize: 10,

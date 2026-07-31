@@ -1,5 +1,6 @@
 import 'package:cloud_functions/cloud_functions.dart';
 
+import '../subscription_service.dart';
 import 'ai_service.dart';
 
 /// Secure OpenAI provider backed by a Firebase callable function.
@@ -34,6 +35,11 @@ class OpenAIProvider implements AIProvider {
       final data = result.data;
       final content = (data['text'] ?? '').toString().trim();
       final model = (data['model'] ?? 'openai').toString().trim();
+      SubscriptionService.instance.updateAiCredits(
+        used: _asInt(data['creditsUsed']),
+        remaining: _asInt(data['creditsRemaining']),
+        limit: _asInt(data['creditsLimit']),
+      );
 
       if (content.isEmpty) {
         throw const OpenAIProviderException(
@@ -77,6 +83,12 @@ class OpenAIProvider implements AIProvider {
       _ => 'AI yanıtı oluşturulamadı. Lütfen biraz sonra tekrar deneyin.',
     };
   }
+}
+
+int _asInt(dynamic value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse(value?.toString() ?? '') ?? 0;
 }
 
 String _buildInstructions(String systemPrompt) {

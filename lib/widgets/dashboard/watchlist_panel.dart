@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../l10n/l10n.dart';
 
 class WatchlistPanel extends StatelessWidget {
   const WatchlistPanel({
@@ -28,9 +29,9 @@ class WatchlistPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Takip Listesi',
-            style: TextStyle(
+          Text(
+            context.l10n.watchlist,
+            style: const TextStyle(
               fontSize: 17,
               fontWeight: FontWeight.w400,
               color: Color(0xFF0F172A),
@@ -40,9 +41,9 @@ class WatchlistPanel extends StatelessWidget {
           if (isLoading)
             const Center(child: CircularProgressIndicator())
           else if (items.isEmpty)
-            const Text(
-              'Canlı Piyasa ekranından favori varlık ekleyebilirsin.',
-              style: TextStyle(
+            Text(
+              context.l10n.addFavoriteFromLiveMarket,
+              style: const TextStyle(
                 color: Colors.black54,
                 fontWeight: FontWeight.w400,
               ),
