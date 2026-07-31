@@ -27,6 +27,7 @@ git clone \
 export PATH="$FLUTTER_SDK_DIR/bin:$PATH"
 
 flutter config --no-analytics
+flutter config --no-enable-swift-package-manager
 flutter precache --ios
 flutter pub get
 
